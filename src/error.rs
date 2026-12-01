@@ -48,6 +48,8 @@ pub enum Error<'a> {
         talker_sys_id: GnssSystemId,
         tail_sys_id: GnssSystemId,
     },
+    /// A fixed-capacity container is full; the message identifies the affected data.
+    CapacityExceeded(&'static str),
 }
 
 impl<'a> From<nom::Err<nom::error::Error<&'a str>>> for Error<'a> {
@@ -118,6 +120,7 @@ impl fmt::Display for Error<'_> {
                 f,
                 "System ID Mismatch: Talker ID implies '{talker_sys_id}', but payload specifies '{tail_sys_id}'"
             ),
+            Error::CapacityExceeded(message) => f.write_str(message),
         }
     }
 }

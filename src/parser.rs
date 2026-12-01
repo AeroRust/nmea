@@ -247,7 +247,7 @@ impl<'a> Nmea {
         }
     }
 
-    fn merge_gsa_data(&mut self, gsa: GsaData) {
+    fn merge_gsa_data(&mut self, gsa: GsaData) -> Result<(), Error<'a>> {
         // Reset for the first GSA in a sequence or a repeat of the previous talker.
         // Repeated GN and PQ talkers accumulate because they can describe multiple constellations.
         let is_accumulating_talker = matches!(gsa.talker_id.as_str(), "GN" | "PQ"); // "PQ" (Quectel vendor) behaves the same per gpsd
@@ -271,11 +271,9 @@ impl<'a> Nmea {
             for prn in gsa.fix_sats_prn {
                 let sat = (gsa.system_id, prn);
                 if !prns.contains(&sat) {
-                    // SAFETY: The maximum PRNS is set to the realistic maximum + 10 for headroom
-                    // if we exceed that, it should be increased further.
-                    if prns.push(sat).is_err() {
-                        panic!("PRN list overflow");
-                    }
+                    prns.push(sat).map_err(|_| {
+                        Error::CapacityExceeded("GSA satellite accumulator capacity exceeded")
+                    })?;
                 }
             }
         }
@@ -283,6 +281,7 @@ impl<'a> Nmea {
         self.hdop = gsa.hdop;
         self.vdop = gsa.vdop;
         self.pdop = gsa.pdop;
+        Ok(())
     }
 
     fn merge_vtg_data(&mut self, vtg: VtgData) {
@@ -342,7 +341,7 @@ impl<'a> Nmea {
                 Ok(SentenceType::GNS)
             }
             ParseResult::GSA(gsa) => {
-                self.merge_gsa_data(gsa);
+                self.merge_gsa_data(gsa)?;
                 Ok(SentenceType::GSA)
             }
             ParseResult::GLL(gll) => {
@@ -416,7 +415,7 @@ impl<'a> Nmea {
 
         match result {
             ParseResult::GSA(gsa) => {
-                self.merge_gsa_data(gsa);
+                self.merge_gsa_data(gsa)?;
                 return Ok(FixType::Invalid);
             }
             ParseResult::GSV(gsv_data) => {
