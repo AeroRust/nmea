@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use arrayvec::ArrayString;
 use nom::{Parser as _, bytes::complete::is_not, character::complete::char, combinator::opt};
 
@@ -31,8 +33,8 @@ use crate::{
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq)]
 pub struct BwwData {
-    pub true_bearing: Option<f32>,
-    pub magnetic_bearing: Option<f32>,
+    pub true_bearing: Option<Decimal>,
+    pub magnetic_bearing: Option<Decimal>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub to_waypoint_id: Option<ArrayString<TEXT_PARAMETER_MAX_LEN>>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
@@ -41,14 +43,14 @@ pub struct BwwData {
 
 fn do_parse_bww(i: &str) -> Result<BwwData, Error<'_>> {
     // 1. Bearing, degrees True
-    let (i, true_bearing) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, true_bearing) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     // 2. T = True
     let (i, _) = opt(char('T')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 3. Bearing, degrees Magnetic
-    let (i, magnetic_bearing) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, magnetic_bearing) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     // 4. M = Magnetic
     let (i, _) = opt(char('M')).parse(i)?;
@@ -93,7 +95,7 @@ pub fn parse_bww(sentence: NmeaSentence<'_>) -> Result<BwwData, Error<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -106,8 +108,8 @@ mod tests {
 
         let data = parse_bww(sentence).unwrap();
 
-        assert_relative_eq!(data.true_bearing.unwrap(), 213.8);
-        assert_relative_eq!(data.magnetic_bearing.unwrap(), 218.0);
+        assert_eq!(data.true_bearing.unwrap(), dec("213.8"));
+        assert_eq!(data.magnetic_bearing.unwrap(), dec("218"));
         assert_eq!(&data.to_waypoint_id.unwrap(), "TOWPT");
         assert_eq!(&data.from_waypoint_id.unwrap(), "FROMWPT");
     }

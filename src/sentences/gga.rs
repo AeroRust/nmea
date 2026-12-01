@@ -1,9 +1,10 @@
+use crate::decimal::Decimal;
+
 use chrono::NaiveTime;
 use nom::{
     IResult, Parser as _,
-    bytes::complete::take_until,
     character::complete::{char, one_of},
-    combinator::{map_res, opt},
+    combinator::opt,
 };
 
 use crate::{
@@ -36,12 +37,12 @@ pub struct GgaData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub fix_time: Option<NaiveTime>,
     pub fix_type: Option<FixType>,
-    pub latitude: Option<f64>,
-    pub longitude: Option<f64>,
+    pub latitude: Option<Decimal>,
+    pub longitude: Option<Decimal>,
     pub fix_satellites: Option<u32>,
-    pub hdop: Option<f32>,
-    pub altitude: Option<f32>,
-    pub geoid_separation: Option<f32>,
+    pub hdop: Option<Decimal>,
+    pub altitude: Option<Decimal>,
+    pub geoid_separation: Option<Decimal>,
 }
 
 fn do_parse_gga(i: &str) -> IResult<&str, GgaData> {
@@ -53,15 +54,13 @@ fn do_parse_gga(i: &str) -> IResult<&str, GgaData> {
     let (i, _) = char(',').parse(i)?;
     let (i, fix_satellites) = opt(number::<u32>).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, hdop) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, hdop) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, altitude) =
-        opt(map_res(take_until(","), crate::sentences::float::parse_f32)).parse(i)?;
+    let (i, altitude) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('M')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, geoid_height) =
-        opt(map_res(take_until(","), crate::sentences::float::parse_f32)).parse(i)?;
+    let (i, geoid_height) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('M')).parse(i)?;
 
@@ -187,7 +186,7 @@ mod serde_naive_time {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -206,12 +205,12 @@ mod tests {
             Some(NaiveTime::from_hms_opt(3, 37, 45).expect("invalid time"))
         );
         assert_eq!(data.fix_type.unwrap(), FixType::Gps);
-        assert_relative_eq!(data.latitude.unwrap(), 56. + 50.82344 / 60.);
-        assert_relative_eq!(data.longitude.unwrap(), 35. + 48.9778 / 60.);
+        assert_eq!(data.latitude.unwrap(), dec("56.847057333"));
+        assert_eq!(data.longitude.unwrap(), dec("35.816296667"));
         assert_eq!(data.fix_satellites.unwrap(), 7);
-        assert_relative_eq!(data.hdop.unwrap(), 1.8);
-        assert_relative_eq!(data.altitude.unwrap(), 101.2);
-        assert_relative_eq!(data.geoid_separation.unwrap(), 14.7);
+        assert_eq!(data.hdop.unwrap(), dec("1.8"));
+        assert_eq!(data.altitude.unwrap(), dec("101.2"));
+        assert_eq!(data.geoid_separation.unwrap(), dec("14.7"));
 
         let s = parse_nmea_sentence("$GPGGA,,,,,,0,,,,,,,,*66").unwrap();
         assert_eq!(s.checksum, s.calc_checksum());

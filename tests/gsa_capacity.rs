@@ -5,6 +5,9 @@ use nmea::sentences::gnss_type::GnssSystemId;
 use nmea::sentences::gsa::{self, GsaData, GsaMode1, GsaMode2};
 use nom::Parser as _;
 
+mod common;
+use common::dec;
+
 #[test]
 fn extended_gsa_reports_preserve_all_identities_and_dilution_values() {
     for count in [18, 19, 24] {
@@ -21,9 +24,9 @@ fn extended_gsa_reports_preserve_all_identities_and_dilution_values() {
                 mode1: GsaMode1::Automatic,
                 mode2: GsaMode2::Fix3D,
                 fix_sats_prn: (1..=count).collect(),
-                pdop: Some(1.0),
-                hdop: Some(0.8),
-                vdop: Some(0.6),
+                pdop: Some(dec("1.0")),
+                hdop: Some(dec("0.8")),
+                vdop: Some(dec("0.6")),
                 system_id: Some(GnssSystemId::Gps),
                 talker_id: heapless::String::try_from("GP").unwrap(),
             })),

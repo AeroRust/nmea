@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use heapless::Vec;
 use nom::{
     Check, Err, IResult, Input, Mode, OutputM, OutputMode, PResult, Parser,
@@ -62,9 +64,9 @@ pub struct GsaData {
     pub mode1: GsaMode1,
     pub mode2: GsaMode2,
     pub fix_sats_prn: Vec<u32, MAX_PRNS>,
-    pub pdop: Option<f32>,
-    pub hdop: Option<f32>,
-    pub vdop: Option<f32>,
+    pub pdop: Option<Decimal>,
+    pub hdop: Option<Decimal>,
+    pub vdop: Option<Decimal>,
     /// NMEA 4.1+ System ID: 1=GPS, 2=GLONASS, 3=Galileo, 4=BDS, 5=QZSS, 6=NavIC.
     /// Inferred from a recognized talker when the trailing System ID is absent.
     pub system_id: Option<GnssSystemId>,
@@ -151,19 +153,19 @@ fn gsa_prn_fields_parse(mut i: &str) -> IResult<&str, Vec<Option<u32>, MAX_PRNS>
 
 type GsaTail = (
     Vec<Option<u32>, MAX_PRNS>,
-    Option<f32>,
-    Option<f32>,
-    Option<f32>,
+    Option<Decimal>,
+    Option<Decimal>,
+    Option<Decimal>,
     Option<GnssSystemId>,
 );
 
 fn do_parse_gsa_tail(i: &str) -> IResult<&str, GsaTail> {
     let (i, prns) = gsa_prn_fields_parse(i)?;
-    let (i, pdop) = crate::sentences::float::float32(i)?;
+    let (i, pdop) = crate::decimal::decimal(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, hdop) = crate::sentences::float::float32(i)?;
+    let (i, hdop) = crate::decimal::decimal(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, vdop) = crate::sentences::float::float32(i)?;
+    let (i, vdop) = crate::decimal::decimal(i)?;
 
     // Optionally parse the system ID if it exists at the end
     let (i, sys_id) = opt(preceded(
@@ -324,6 +326,7 @@ pub fn parse_gsa(sentence: NmeaSentence<'_>) -> Result<GsaData, Error<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decimal::dec;
     use crate::parse::parse_nmea_sentence;
 
     #[test]
@@ -367,9 +370,9 @@ mod tests {
                 mode1: GsaMode1::Automatic,
                 mode2: GsaMode2::Fix3D,
                 fix_sats_prn: Vec::from_slice(&[16, 18, 22, 24]).unwrap(),
-                pdop: Some(3.6),
-                hdop: Some(2.1),
-                vdop: Some(2.2),
+                pdop: Some(dec("3.6")),
+                hdop: Some(dec("2.1")),
+                vdop: Some(dec("2.2")),
                 system_id: Some(GnssSystemId::Gps),
                 talker_id: heapless::String::try_from("GP").unwrap(),
             },

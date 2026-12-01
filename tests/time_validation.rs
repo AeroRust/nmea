@@ -10,14 +10,9 @@ fn nonfinite_seconds_return_the_exact_range_error() {
         ("1200inf,tail", "inf", ErrorKind::Float),
         ("1200-inf,tail", "-inf", ErrorKind::Float),
     ] {
-        assert_eq!(
-            utils::parse_hms(input),
-            Err(nom::Err::Error(Error::new(error_input, kind)))
-        );
-        assert_eq!(
-            utils::parse_duration_hms(input),
-            Err(nom::Err::Error(Error::new(error_input, kind)))
-        );
+        let error = nom::Err::Error(Error::new(error_input, kind));
+        assert_eq!(utils::parse_hms(input), Err(error.clone()));
+        assert_eq!(utils::parse_duration_hms(input), Err(error));
     }
 }
 
@@ -28,14 +23,9 @@ fn trailing_seconds_content_returns_the_exact_unconsumed_suffix() {
         ("120000.5junk,tail", "junk"),
         ("120000  ,tail", "  "),
     ] {
-        assert_eq!(
-            utils::parse_hms(input),
-            Err(nom::Err::Error(Error::new(suffix, ErrorKind::Eof)))
-        );
-        assert_eq!(
-            utils::parse_duration_hms(input),
-            Err(nom::Err::Error(Error::new(suffix, ErrorKind::Eof)))
-        );
+        let error = nom::Err::Error(Error::new(suffix, ErrorKind::Eof));
+        assert_eq!(utils::parse_hms(input), Err(error.clone()));
+        assert_eq!(utils::parse_duration_hms(input), Err(error));
     }
 }
 

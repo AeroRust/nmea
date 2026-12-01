@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use nom::{
     IResult, Parser as _,
     character::complete::{char, one_of},
@@ -20,9 +22,9 @@ use crate::{Error, SentenceType, parse::NmeaSentence};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq)]
 pub struct MwvData {
-    pub wind_direction: Option<f32>,
+    pub wind_direction: Option<Decimal>,
     pub reference: Option<MwvReference>,
-    pub wind_speed: Option<f32>,
+    pub wind_speed: Option<Decimal>,
     pub wind_speed_units: Option<MwvWindSpeedUnits>,
     pub data_valid: bool,
 }
@@ -75,7 +77,7 @@ pub fn parse_mwv(sentence: NmeaSentence<'_>) -> Result<MwvData, Error<'_>> {
 }
 
 fn do_parse_mwv(i: &str) -> IResult<&str, MwvData> {
-    let (i, direction) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, direction) = opt(crate::decimal::decimal).parse(i)?;
     let (i, reference_type) = opt(preceded(char(','), one_of("RT"))).parse(i)?;
     let reference_type = reference_type.map(|ch| match ch {
         'R' => MwvReference::Relative,
@@ -83,7 +85,7 @@ fn do_parse_mwv(i: &str) -> IResult<&str, MwvData> {
         _ => unreachable!(),
     });
     let (i, _) = char(',').parse(i)?;
-    let (i, speed) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, speed) = opt(crate::decimal::decimal).parse(i)?;
     let (i, wind_speed_type) = opt(preceded(char(','), one_of("KMNS"))).parse(i)?;
     let wind_speed_type = wind_speed_type.map(|ch| match ch {
         'K' => MwvWindSpeedUnits::KilometersPerHour,
@@ -113,7 +115,7 @@ fn do_parse_mwv(i: &str) -> IResult<&str, MwvData> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -124,9 +126,9 @@ mod tests {
         assert_eq!(s.checksum, s.calc_checksum());
         assert_eq!(s.checksum, 0x16);
         let wimwv_data = parse_mwv(s).unwrap();
-        assert_relative_eq!(41.1, wimwv_data.wind_direction.unwrap());
+        assert_eq!(wimwv_data.wind_direction.unwrap(), dec("41.1"));
         assert_eq!(MwvReference::Relative, wimwv_data.reference.unwrap());
-        assert_relative_eq!(1.0, wimwv_data.wind_speed.unwrap());
+        assert_eq!(wimwv_data.wind_speed.unwrap(), dec("1"));
         assert_eq!(
             MwvWindSpeedUnits::Knots,
             wimwv_data.wind_speed_units.unwrap()

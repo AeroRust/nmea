@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use arrayvec::ArrayString;
 use chrono::NaiveTime;
 use nom::{Parser as _, bytes::complete::is_not, character::complete::char, combinator::opt};
@@ -24,11 +26,11 @@ use crate::{
 pub struct BwcData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub fix_time: Option<NaiveTime>,
-    pub latitude: Option<f64>,
-    pub longitude: Option<f64>,
-    pub true_bearing: Option<f32>,
-    pub magnetic_bearing: Option<f32>,
-    pub distance: Option<f32>,
+    pub latitude: Option<Decimal>,
+    pub longitude: Option<Decimal>,
+    pub true_bearing: Option<Decimal>,
+    pub magnetic_bearing: Option<Decimal>,
+    pub distance: Option<Decimal>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub waypoint_id: Option<ArrayString<TEXT_PARAMETER_MAX_LEN>>,
 }
@@ -53,21 +55,21 @@ fn do_parse_bwc(i: &str) -> Result<BwcData, Error<'_>> {
     let (i, _) = char(',').parse(i)?;
 
     // 6. Bearing, degrees True
-    let (i, true_bearing) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, true_bearing) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     // 7. T = True
     let (i, _) = opt(char('T')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 8. Bearing, degrees Magnetic
-    let (i, magnetic_bearing) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, magnetic_bearing) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     // 9. M = Magnetic
     let (i, _) = opt(char('M')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 10. Distance, Nautical Miles
-    let (i, distance) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, distance) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     // 11. N = Nautical Miles
     let (i, _) = opt(char('N')).parse(i)?;
@@ -114,7 +116,7 @@ pub fn parse_bwc(sentence: NmeaSentence<'_>) -> Result<BwcData, Error<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -134,11 +136,11 @@ mod tests {
             data.fix_time,
             Some(NaiveTime::from_hms_opt(22, 5, 16).expect("invalid time"))
         );
-        assert_relative_eq!(data.latitude.unwrap(), 51. + 30.02 / 60.);
-        assert_relative_eq!(data.longitude.unwrap(), -46.34 / 60.0);
-        assert_relative_eq!(data.true_bearing.unwrap(), 213.8);
-        assert_relative_eq!(data.magnetic_bearing.unwrap(), 218.0);
-        assert_relative_eq!(data.distance.unwrap(), 4.6);
+        assert_eq!(data.latitude.unwrap(), dec("51.500333333"));
+        assert_eq!(data.longitude.unwrap(), dec("-0.772333333"));
+        assert_eq!(data.true_bearing.unwrap(), dec("213.8"));
+        assert_eq!(data.magnetic_bearing.unwrap(), dec("218"));
+        assert_eq!(data.distance.unwrap(), dec("4.6"));
         assert_eq!(&data.waypoint_id.unwrap(), "EGLM");
     }
 

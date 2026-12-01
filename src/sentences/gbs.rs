@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use chrono::NaiveTime;
 use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
@@ -22,13 +24,13 @@ use crate::{
 pub struct GbsData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub time: Option<NaiveTime>,
-    pub lat_error: Option<f64>,
-    pub lon_error: Option<f64>,
-    pub alt_error: Option<f32>,
+    pub lat_error: Option<Decimal>,
+    pub lon_error: Option<Decimal>,
+    pub alt_error: Option<Decimal>,
     pub most_likely_failed_sat: Option<u8>,
-    pub missed_probability: Option<f32>,
-    pub bias_estimate: Option<f32>,
-    pub bias_standard_deviation: Option<f32>,
+    pub missed_probability: Option<Decimal>,
+    pub bias_estimate: Option<Decimal>,
+    pub bias_standard_deviation: Option<Decimal>,
 }
 
 /// GBS - GPS Satellite Fault Detection
@@ -44,15 +46,15 @@ fn do_parse_gbs(i: &str) -> IResult<&str, GbsData> {
     let (i, _) = char(',').parse(i)?;
 
     // 2. Expected 1-sigma error in latitude (meters)
-    let (i, lat_error) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, lat_error) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 3. Expected 1-sigma error in longitude (meters)
-    let (i, lon_error) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, lon_error) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 4. Expected 1-sigma error in altitude (meters)
-    let (i, alt_error) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, alt_error) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 5. ID of most likely failed satellite (1 to 138)
@@ -60,14 +62,14 @@ fn do_parse_gbs(i: &str) -> IResult<&str, GbsData> {
     let (i, _) = char(',').parse(i)?;
 
     // 6. Probability of missed detection for most likely failed satellite
-    let (i, missed_probability) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, missed_probability) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 7. Estimate of bias in meters on most likely failed satellite
-    let (i, bias_estimate) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, bias_estimate) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     // 8. Standard deviation of bias estimate
-    let (i, bias_standard_deviation) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, bias_standard_deviation) = opt(crate::decimal::decimal).parse(i)?;
     // 9. Checksum
 
     Ok((
@@ -102,6 +104,7 @@ pub fn parse_gbs(sentence: NmeaSentence<'_>) -> Result<GbsData, Error<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decimal::dec;
     use crate::parse::parse_nmea_sentence;
 
     fn run_parse_gbs(line: &str) -> Result<GbsData, Error<'_>> {
@@ -115,13 +118,13 @@ mod tests {
         assert_eq!(
             GbsData {
                 time: NaiveTime::from_hms_opt(23, 54, 58),
-                lat_error: Some(1.4),
-                lon_error: Some(1.3),
-                alt_error: Some(3.1),
+                lat_error: Some(dec("1.4")),
+                lon_error: Some(dec("1.3")),
+                alt_error: Some(dec("3.1")),
                 most_likely_failed_sat: Some(3),
                 missed_probability: None,
-                bias_estimate: Some(-21.4),
-                bias_standard_deviation: Some(3.8),
+                bias_estimate: Some(dec("-21.4")),
+                bias_standard_deviation: Some(dec("3.8")),
             },
             run_parse_gbs("$GPGBS,235458.00,1.4,1.3,3.1,03,,-21.4,3.8*5B").unwrap()
         );

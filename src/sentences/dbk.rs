@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use nom::{
     IResult, Parser as _,
     character::complete::{char, one_of},
@@ -30,9 +32,9 @@ use crate::{Error, ParseResult, SentenceType, parse::NmeaSentence};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq)]
 pub struct DbkData {
-    pub depth_feet: Option<f64>,
-    pub depth_meters: Option<f64>,
-    pub depth_fathoms: Option<f64>,
+    pub depth_feet: Option<Decimal>,
+    pub depth_meters: Option<Decimal>,
+    pub depth_fathoms: Option<Decimal>,
 }
 
 impl From<DbkData> for ParseResult {
@@ -72,13 +74,13 @@ pub fn parse_dbk(sentence: NmeaSentence<'_>) -> Result<DbkData, Error<'_>> {
 }
 
 fn do_parse_dbk(i: &str) -> IResult<&str, DbkData> {
-    let (i, depth_feet_value) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, depth_feet_value) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = preceded(char(','), one_of("f")).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, depth_meters_value) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, depth_meters_value) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = preceded(char(','), one_of("M")).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, depth_fathoms_value) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, depth_fathoms_value) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = preceded(char(','), one_of("F")).parse(i)?;
     Ok((
         i,
@@ -93,6 +95,7 @@ fn do_parse_dbk(i: &str) -> IResult<&str, DbkData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decimal::dec;
     use crate::parse::parse_nmea_sentence;
 
     #[test]
@@ -101,9 +104,9 @@ mod tests {
         assert_eq!(s.checksum, s.calc_checksum());
         assert_eq!(s.checksum, 0x2E);
         let dbk_data = parse_dbk(s).unwrap();
-        assert_eq!(Some(1330.5), dbk_data.depth_feet);
-        assert_eq!(Some(405.5), dbk_data.depth_meters);
-        assert_eq!(Some(221.6), dbk_data.depth_fathoms);
+        assert_eq!(Some(dec("1330.5")), dbk_data.depth_feet);
+        assert_eq!(Some(dec("405.5")), dbk_data.depth_meters);
+        assert_eq!(Some(dec("221.6")), dbk_data.depth_fathoms);
     }
     #[test]
     fn test_parse_dbk_invalid_depth_feet_value() {

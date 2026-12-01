@@ -30,7 +30,7 @@ pub struct ZfoData {
     pub fix_time: Option<NaiveTime>,
     #[cfg_attr(
         feature = "serde",
-        serde(with = "As::<Option<serde_with::DurationSecondsWithFrac<f64>>>")
+        serde(with = "As::<Option<serde_with::DurationMilliSeconds<i64>>>")
     )]
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub fix_duration: Option<Duration>,

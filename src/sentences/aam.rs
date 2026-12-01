@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use crate::parse::TEXT_PARAMETER_MAX_LEN;
 
 use arrayvec::ArrayString;
@@ -36,7 +38,7 @@ use crate::{Error, SentenceType, parse::NmeaSentence, sentences::utils::array_st
 pub struct AamData {
     pub arrival_circle_entered: Option<bool>,
     pub perpendicular_passed: Option<bool>,
-    pub arrival_circle_radius: Option<f32>,
+    pub arrival_circle_radius: Option<Decimal>,
     pub radius_units: Option<char>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub waypoint_id: Option<ArrayString<TEXT_PARAMETER_MAX_LEN>>,
@@ -71,7 +73,7 @@ fn do_parse_aam(i: &str) -> Result<AamData, Error<'_>> {
     };
     let (i, _) = char(',').parse(i)?;
 
-    let (i, arrival_circle_radius) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, arrival_circle_radius) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     let (i, radius_units) = opt(char('N')).parse(i)?;
@@ -92,7 +94,7 @@ fn do_parse_aam(i: &str) -> Result<AamData, Error<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::{SentenceType, parse::parse_nmea_sentence};
@@ -109,7 +111,7 @@ mod tests {
 
         assert!(data.arrival_circle_entered.unwrap());
         assert!(!data.perpendicular_passed.unwrap());
-        assert_relative_eq!(data.arrival_circle_radius.unwrap(), 0.10);
+        assert_eq!(data.arrival_circle_radius.unwrap(), dec("0.1"));
         assert_eq!(data.radius_units.unwrap(), 'N');
         assert_eq!(&data.waypoint_id.unwrap(), "WPTNME");
     }
@@ -159,7 +161,7 @@ mod tests {
         let data = parse_aam(sentence).unwrap();
         assert!(data.arrival_circle_entered.unwrap());
         assert!(data.perpendicular_passed.unwrap());
-        assert_relative_eq!(data.arrival_circle_radius.unwrap(), 0.10);
+        assert_eq!(data.arrival_circle_radius.unwrap(), dec("0.1"));
         assert_eq!(data.radius_units.unwrap(), 'N');
         assert_eq!(&data.waypoint_id.unwrap(), "WPTNME");
     }

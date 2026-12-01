@@ -2,6 +2,9 @@ use nmea::sentences::utils;
 use nom::error::{Error, ErrorKind};
 use quickcheck::QuickCheck;
 
+mod common;
+use common::dec;
+
 #[test]
 fn invalid_minutes_and_geographic_endpoints_have_exact_errors() {
     for input in [
@@ -38,16 +41,16 @@ fn invalid_minutes_and_geographic_endpoints_have_exact_errors() {
 #[test]
 fn valid_coordinates_preserve_values_and_remaining_input() {
     for (input, expected) in [
-        ("9000.000,N,18000.000,E,tail", (90.0, 180.0)),
-        ("9000.000,S,18000.000,W,tail", (-90.0, -180.0)),
-        ("0000,S,00000,E,tail", (-0.0, 0.0)),
+        ("9000.000,N,18000.000,E,tail", (dec("90"), dec("180"))),
+        ("9000.000,S,18000.000,W,tail", (dec("-90"), dec("-180"))),
+        ("0000,S,00000,E,tail", (dec("0"), dec("0"))),
         (
             "8959.999999999999999,N,17959.999999999999999,E,tail",
-            (90.0, 180.0),
+            (dec("90"), dec("180")),
         ),
         (
             "1234.567,N,09846.543,W,tail",
-            (12.0 + 34.567 / 60.0, -(98.0 + 46.543 / 60.0)),
+            (dec("12.576116667"), dec("-98.775716667")),
         ),
     ] {
         assert_eq!(utils::do_parse_lat_lon(input), Ok((",tail", expected)));
@@ -67,10 +70,19 @@ fn generated_exact_quarter_degree_coordinates_preserve_hemispheres() {
             quarter * 15,
             if west { 'W' } else { 'E' },
         );
-        let expected_latitude =
-            (f64::from(latitude) + f64::from(quarter) / 4.0) * if south { -1.0 } else { 1.0 };
-        let expected_longitude =
-            (f64::from(longitude) + f64::from(quarter) / 4.0) * if west { -1.0 } else { 1.0 };
+        // A quarter degree is exactly 250_000_000 in Decimal's 10^-9 scale.
+        let mut expected_latitude = nmea::Decimal::from_scaled(
+            i64::from(latitude) * 1_000_000_000 + i64::from(quarter) * 250_000_000,
+        );
+        let mut expected_longitude = nmea::Decimal::from_scaled(
+            i64::from(longitude) * 1_000_000_000 + i64::from(quarter) * 250_000_000,
+        );
+        if south {
+            expected_latitude = -expected_latitude;
+        }
+        if west {
+            expected_longitude = -expected_longitude;
+        }
         assert_eq!(
             utils::do_parse_lat_lon(&input),
             Ok((",tail", (expected_latitude, expected_longitude))),

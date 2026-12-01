@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use chrono::NaiveTime;
 use nom::{
     IResult, Parser as _,
@@ -33,8 +35,8 @@ use crate::{
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GllData {
-    pub latitude: Option<f64>,
-    pub longitude: Option<f64>,
+    pub latitude: Option<Decimal>,
+    pub longitude: Option<Decimal>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub fix_time: Option<NaiveTime>,
     pub valid: bool,
@@ -98,7 +100,7 @@ fn do_parse_gll(i: &str) -> IResult<&str, GllData> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -117,8 +119,8 @@ mod tests {
             0x73,
         );
         let gll_data = parse_gll(s).unwrap();
-        assert_relative_eq!(gll_data.latitude.unwrap(), 51.0 + (7.0013414 / 60.0));
-        assert_relative_eq!(gll_data.longitude.unwrap(), -(114.0 + (2.3279144 / 60.0)));
+        assert_eq!(gll_data.latitude.unwrap(), dec("51.116689023"));
+        assert_eq!(gll_data.longitude.unwrap(), dec("-114.038798573"));
         assert_eq!(
             gll_data.fix_time,
             Some(NaiveTime::from_hms_milli_opt(20, 54, 12, 0).expect("invalid time"))
@@ -144,8 +146,8 @@ mod tests {
         let s = parse_nmea_sentence("$GPGLL,4916.45,N,12311.12,W,225444,A*31").unwrap();
         assert_eq!(s.checksum, s.calc_checksum());
         let gll_data = parse_gll(s).unwrap();
-        assert_relative_eq!(gll_data.latitude.unwrap(), 49.0 + (16.45 / 60.0));
-        assert_relative_eq!(gll_data.longitude.unwrap(), -(123.0 + (11.12 / 60.0)));
+        assert_eq!(gll_data.latitude.unwrap(), dec("49.274166667"));
+        assert_eq!(gll_data.longitude.unwrap(), dec("-123.185333333"));
         assert_eq!(
             gll_data.fix_time,
             Some(NaiveTime::from_hms_milli_opt(22, 54, 44, 0).expect("invalid time"))

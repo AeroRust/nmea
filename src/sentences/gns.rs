@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use chrono::NaiveTime;
 use nom::{
     IResult, Parser as _,
@@ -29,13 +31,13 @@ use crate::{Error, SentenceType, parse::NmeaSentence};
 pub struct GnsData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub fix_time: Option<NaiveTime>,
-    pub lat: Option<f64>,
-    pub lon: Option<f64>,
+    pub lat: Option<Decimal>,
+    pub lon: Option<Decimal>,
     pub faa_modes: FaaModes,
     pub nsattelites: u16,
-    pub hdop: Option<f32>,
-    pub alt: Option<f32>,
-    pub geoid_separation: Option<f32>,
+    pub hdop: Option<Decimal>,
+    pub alt: Option<Decimal>,
+    pub geoid_separation: Option<Decimal>,
     pub nav_status: Option<NavigationStatus>,
 }
 
@@ -110,11 +112,11 @@ fn do_parse_gns(i: &str) -> IResult<&str, GnsData> {
     let (i, _) = char(',').parse(i)?;
     let (i, nsattelites) = number::<u16>(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, hdop) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, hdop) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, alt) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, alt) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, geoid_separation) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, geoid_separation) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _age_of_diff) = take_until(",").parse(i)?; // TODO parse age of diff. corr.
     let (i, _) = char(',').parse(i)?;
@@ -145,7 +147,7 @@ fn do_parse_gns(i: &str) -> IResult<&str, GnsData> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -160,12 +162,12 @@ mod tests {
             gns_data.fix_time,
             Some(NaiveTime::from_hms_milli_opt(22, 47, 49, 0).expect("invalid time"))
         );
-        assert_relative_eq!(33.0 + 33.4268304 / 60., gns_data.lat.unwrap());
-        assert_relative_eq!(-(111.0 + 53.3538273 / 60.), gns_data.lon.unwrap());
+        assert_eq!(gns_data.lat.unwrap(), dec("33.55711384"));
+        assert_eq!(gns_data.lon.unwrap(), dec("-111.889230455"));
         assert_eq!(19, gns_data.nsattelites);
-        assert_relative_eq!(0.6, gns_data.hdop.unwrap());
-        assert_relative_eq!(406.110, gns_data.alt.unwrap());
-        assert_relative_eq!(-26.294, gns_data.geoid_separation.unwrap());
+        assert_eq!(gns_data.hdop.unwrap(), dec("0.6"));
+        assert_eq!(gns_data.alt.unwrap(), dec("406.11"));
+        assert_eq!(gns_data.geoid_separation.unwrap(), dec("-26.294"));
         assert_eq!(Some(NavigationStatus::Safe), gns_data.nav_status);
     }
 }

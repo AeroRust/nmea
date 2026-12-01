@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use crate::parse::TEXT_PARAMETER_MAX_LEN;
 
 use arrayvec::ArrayString;
@@ -50,12 +52,12 @@ use crate::{Error, SentenceType, parse::NmeaSentence, sentences::utils::array_st
 pub struct ApaData {
     pub status_warning: Option<bool>,
     pub status_cycle_warning: Option<bool>,
-    pub cross_track_error_magnitude: Option<f32>,
+    pub cross_track_error_magnitude: Option<Decimal>,
     pub steer_direction: Option<SteerDirection>,
     pub cross_track_units: Option<CrossTrackUnits>,
     pub status_arrived: Option<bool>,
     pub status_passed: Option<bool>,
-    pub bearing_origin_destination: Option<f32>,
+    pub bearing_origin_destination: Option<Decimal>,
     pub magnetic_true: Option<MagneticTrue>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub waypoint_id: Option<ArrayString<TEXT_PARAMETER_MAX_LEN>>,
@@ -114,7 +116,7 @@ fn do_parse_apa(i: &str) -> Result<ApaData, Error<'_>> {
     };
     let (i, _) = char(',').parse(i)?;
 
-    let (i, cross_track_error_magnitude) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, cross_track_error_magnitude) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     let (i, steer_direction) = one_of("LR").parse(i)?;
@@ -149,7 +151,7 @@ fn do_parse_apa(i: &str) -> Result<ApaData, Error<'_>> {
     };
     let (i, _) = char(',').parse(i)?;
 
-    let (i, bearing_origin_destination) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, bearing_origin_destination) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     let (i, magnetic_true) = one_of("MT").parse(i)?;
@@ -180,7 +182,7 @@ fn do_parse_apa(i: &str) -> Result<ApaData, Error<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::{SentenceType, parse::parse_nmea_sentence};
@@ -197,12 +199,12 @@ mod tests {
 
         assert!(data.status_warning.unwrap());
         assert!(data.status_cycle_warning.unwrap());
-        assert_relative_eq!(data.cross_track_error_magnitude.unwrap(), 0.10);
+        assert_eq!(data.cross_track_error_magnitude.unwrap(), dec("0.1"));
         assert_eq!(data.steer_direction.unwrap(), SteerDirection::Right);
         assert_eq!(data.cross_track_units.unwrap(), CrossTrackUnits::Nautical);
         assert!(!data.status_arrived.unwrap());
         assert!(!data.status_passed.unwrap());
-        assert_relative_eq!(data.bearing_origin_destination.unwrap(), 11.0);
+        assert_eq!(data.bearing_origin_destination.unwrap(), dec("11"));
         assert_eq!(data.magnetic_true.unwrap(), MagneticTrue::Magnetic);
         assert_eq!(&data.waypoint_id.unwrap(), "DEST,011,M");
     }
@@ -216,12 +218,12 @@ mod tests {
         let data = parse_apa(sentence).unwrap();
         assert!(data.status_warning.unwrap());
         assert!(data.status_cycle_warning.unwrap());
-        assert_relative_eq!(data.cross_track_error_magnitude.unwrap(), 0.10);
+        assert_eq!(data.cross_track_error_magnitude.unwrap(), dec("0.1"));
         assert_eq!(data.steer_direction.unwrap(), SteerDirection::Right);
         assert_eq!(data.cross_track_units.unwrap(), CrossTrackUnits::Nautical);
         assert!(!data.status_arrived.unwrap());
         assert!(!data.status_passed.unwrap());
-        assert_relative_eq!(data.bearing_origin_destination.unwrap(), 11.0);
+        assert_eq!(data.bearing_origin_destination.unwrap(), dec("11"));
         assert_eq!(data.magnetic_true.unwrap(), MagneticTrue::Magnetic);
         assert_eq!(&data.waypoint_id.unwrap(), "DEST,011,M");
     }

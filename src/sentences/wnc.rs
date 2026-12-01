@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use arrayvec::ArrayString;
 use nom::{Parser as _, bytes::complete::is_not, character::complete::char, combinator::opt};
 
@@ -32,9 +34,9 @@ use crate::{
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct WncData {
     /// Distance, Nautical Miles
-    pub distance_nautical_miles: Option<f32>,
+    pub distance_nautical_miles: Option<Decimal>,
     /// Distance, Kilometers
-    pub distance_kilometers: Option<f32>,
+    pub distance_kilometers: Option<Decimal>,
     /// Waypoint ID, Destination
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub waypoint_id_destination: Option<ArrayString<TEXT_PARAMETER_MAX_LEN>>,
@@ -44,11 +46,11 @@ pub struct WncData {
 }
 
 pub fn do_parse_wnc(i: &str) -> Result<WncData, Error<'_>> {
-    let (i, distance_nautical_miles) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, distance_nautical_miles) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('N')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, distance_kilometers) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, distance_kilometers) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('K')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
@@ -84,8 +86,8 @@ pub fn parse_wnc(sentence: NmeaSentence<'_>) -> Result<WncData, Error<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decimal::dec;
     use crate::{Error, parse::parse_nmea_sentence};
-    use approx::assert_relative_eq;
 
     fn run_parse_wnc(line: &str) -> Result<WncData, Error<'_>> {
         let s = parse_nmea_sentence(line).expect("WNC sentence initial parse failed");
@@ -100,8 +102,8 @@ mod tests {
         assert_eq!(sentence.checksum, 0x58);
 
         let data = run_parse_wnc("$GPWNC,200.00,N,370.40,K,Dest,Origin*58").unwrap();
-        assert_relative_eq!(data.distance_nautical_miles.unwrap(), 200.00);
-        assert_relative_eq!(data.distance_kilometers.unwrap(), 370.40);
+        assert_eq!(data.distance_nautical_miles.unwrap(), dec("200"));
+        assert_eq!(data.distance_kilometers.unwrap(), dec("370.4"));
         assert_eq!(data.waypoint_id_destination.as_deref(), Some("Dest"));
         assert_eq!(data.waypoint_id_origin.as_deref(), Some("Origin"));
     }

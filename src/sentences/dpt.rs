@@ -1,13 +1,7 @@
-use nom::{
-    IResult, Parser as _,
-    bytes::complete::is_not,
-    character::complete::char,
-    combinator::{map_res, opt},
-};
+use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
 use crate::{
-    Error, ParseResult, SentenceType, sentences::float::parse_f64,
-    sentences::utils::parse_until_end,
+    Error, ParseResult, SentenceType, decimal::Decimal, sentences::utils::parse_until_end,
 };
 
 /// DPT - Depth of Water
@@ -35,9 +29,9 @@ use crate::{
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DptData {
-    pub water_depth: Option<f64>,
-    pub offset: Option<f64>,
-    pub max_range_scale: Option<f64>,
+    pub water_depth: Option<Decimal>,
+    pub offset: Option<Decimal>,
+    pub max_range_scale: Option<Decimal>,
 }
 
 impl From<DptData> for ParseResult {
@@ -60,9 +54,9 @@ pub fn parse_dpt(sentence: crate::NmeaSentence<'_>) -> Result<DptData, crate::Er
     }
 }
 
-fn parse_positive_f64(input: &str) -> IResult<&str, f64> {
-    let (input, value) = crate::sentences::float::float64(input)?;
-    if value < 0.0 {
+fn parse_positive_decimal(input: &str) -> IResult<&str, Decimal> {
+    let (input, value) = crate::decimal::decimal(input)?;
+    if value.is_negative() {
         Err(nom::Err::Failure(nom::error::Error::new(
             input,
             nom::error::ErrorKind::Verify,
@@ -72,16 +66,12 @@ fn parse_positive_f64(input: &str) -> IResult<&str, f64> {
     }
 }
 
-fn take_and_make_f64(input: &str) -> IResult<&str, f64> {
-    map_res(is_not(","), parse_f64).parse(input)
-}
-
 fn do_parse_dpt(i: &str) -> IResult<&str, DptData> {
-    let (i, water_depth) = opt(parse_positive_f64).parse(i)?;
+    let (i, water_depth) = opt(parse_positive_decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, offset) = opt(parse_positive_f64).parse(i)?;
+    let (i, offset) = opt(parse_positive_decimal).parse(i)?;
     let (i, _) = opt(char(',')).parse(i)?;
-    let (i, max_range_scale) = opt(take_and_make_f64).parse(i)?;
+    let (i, max_range_scale) = opt(crate::decimal::decimal).parse(i)?;
 
     let (i, leftover) = parse_until_end(i)?;
 
@@ -104,6 +94,7 @@ fn do_parse_dpt(i: &str) -> IResult<&str, DptData> {
 
 #[cfg(test)]
 mod tests {
+    use crate::decimal::dec;
 
     use super::*;
 
@@ -161,7 +152,7 @@ mod tests {
             TestExpectation(
                 "$SDDPT,2.4,,*53",
                 DptData {
-                    water_depth: Some(2.4),
+                    water_depth: Some(dec("2.4")),
                     offset: None,
                     max_range_scale: None,
                 },
@@ -169,81 +160,81 @@ mod tests {
             TestExpectation(
                 "$SDDPT,15.2,0.5*64",
                 DptData {
-                    water_depth: Some(15.2),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("15.2")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,15.5,0.5*63",
                 DptData {
-                    water_depth: Some(15.5),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("15.5")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,15.8,0.5*6E",
                 DptData {
-                    water_depth: Some(15.8),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("15.8")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,16.1,0.5*64",
                 DptData {
-                    water_depth: Some(16.1),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("16.1")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,16.4,0.5*61",
                 DptData {
-                    water_depth: Some(16.4),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("16.4")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,16.7,0.5*62",
                 DptData {
-                    water_depth: Some(16.7),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("16.7")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,17.0,0.5*64",
                 DptData {
-                    water_depth: Some(17.0),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("17.0")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,17.3,0.5*67",
                 DptData {
-                    water_depth: Some(17.3),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("17.3")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,17.9,0.5*6D",
                 DptData {
-                    water_depth: Some(17.9),
-                    offset: Some(0.5),
+                    water_depth: Some(dec("17.9")),
+                    offset: Some(dec("0.5")),
                     max_range_scale: None,
                 },
             ),
             TestExpectation(
                 "$SDDPT,18.7,0.5,2.0*6C",
                 DptData {
-                    water_depth: Some(18.7),
-                    offset: Some(0.5),
-                    max_range_scale: Some(2.0),
+                    water_depth: Some(dec("18.7")),
+                    offset: Some(dec("0.5")),
+                    max_range_scale: Some(dec("2.0")),
                 },
             ), // Extra field (NMEA 2.3 DPT has only 2 fields before checksum)
         ];

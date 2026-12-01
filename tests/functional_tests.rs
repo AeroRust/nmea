@@ -1,4 +1,3 @@
-use approx::assert_relative_eq;
 use chrono::NaiveTime;
 use helpers::format_satellites;
 use nmea::{
@@ -9,7 +8,9 @@ use nmea::{
     *,
 };
 
+mod common;
 mod helpers;
+use common::dec;
 
 #[test]
 fn test_invalid_datetime() {
@@ -28,12 +29,12 @@ fn test_gga_north_west() {
     assert_eq!(nmea.fix_timestamp().unwrap().second(), 50);
     assert_eq!(nmea.fix_timestamp().unwrap().minute(), 27);
     assert_eq!(nmea.fix_timestamp().unwrap().hour(), 9);
-    assert_eq!(nmea.latitude().unwrap(), 53. + 21.6802 / 60.);
-    assert_eq!(nmea.longitude().unwrap(), -(6. + 30.3372 / 60.));
+    assert_eq!(nmea.latitude().unwrap(), dec("53.361336667"));
+    assert_eq!(nmea.longitude().unwrap(), dec("-6.50562"));
     assert_eq!(nmea.fix_type().unwrap(), FixType::Gps);
     assert_eq!(nmea.fix_satellites().unwrap(), 8);
-    assert_eq!(nmea.hdop().unwrap(), 1.03);
-    assert_relative_eq!(nmea.geoid_altitude().unwrap(), (61.7 + 55.2));
+    assert_eq!(nmea.hdop().unwrap(), dec("1.03"));
+    assert_eq!(nmea.geoid_altitude().unwrap(), dec("116.9"));
 }
 
 #[test]
@@ -41,8 +42,8 @@ fn test_gga_north_east() {
     let mut nmea = Nmea::default();
     nmea.parse("$GPGGA,092750.000,5321.6802,N,00630.3372,E,1,8,1.03,61.7,M,55.2,M,,*64")
         .unwrap();
-    assert_eq!(nmea.latitude().unwrap(), 53. + 21.6802 / 60.);
-    assert_eq!(nmea.longitude().unwrap(), 6. + 30.3372 / 60.);
+    assert_eq!(nmea.latitude().unwrap(), dec("53.361336667"));
+    assert_eq!(nmea.longitude().unwrap(), dec("6.50562"));
 }
 
 #[test]
@@ -50,8 +51,8 @@ fn test_gga_south_west() {
     let mut nmea = Nmea::default();
     nmea.parse("$GPGGA,092750.000,5321.6802,S,00630.3372,W,1,8,1.03,61.7,M,55.2,M,,*6B")
         .unwrap();
-    assert_eq!(nmea.latitude().unwrap(), -(53. + 21.6802 / 60.));
-    assert_eq!(nmea.longitude().unwrap(), -(6. + 30.3372 / 60.));
+    assert_eq!(nmea.latitude().unwrap(), dec("-53.361336667"));
+    assert_eq!(nmea.longitude().unwrap(), dec("-6.50562"));
 }
 
 #[test]
@@ -59,8 +60,8 @@ fn test_gga_south_east() {
     let mut nmea = Nmea::default();
     nmea.parse("$GPGGA,092750.000,5321.6802,S,00630.3372,E,1,8,1.03,61.7,M,55.2,M,,*79")
         .unwrap();
-    assert_eq!(nmea.latitude().unwrap(), -(53. + 21.6802 / 60.));
-    assert_eq!(nmea.longitude().unwrap(), 6. + 30.3372 / 60.);
+    assert_eq!(nmea.latitude().unwrap(), dec("-53.361336667"));
+    assert_eq!(nmea.longitude().unwrap(), dec("6.50562"));
 }
 
 #[test]
@@ -80,13 +81,13 @@ fn test_gga_gps() {
     assert_eq!(nmea.fix_timestamp().unwrap().second(), 50);
     assert_eq!(nmea.fix_timestamp().unwrap().minute(), 27);
     assert_eq!(nmea.fix_timestamp().unwrap().hour(), 9);
-    assert_eq!(-(53. + 21.6802 / 60.), nmea.latitude.unwrap());
-    assert_eq!(6. + 30.3372 / 60., nmea.longitude.unwrap());
+    assert_eq!(nmea.latitude.unwrap(), dec("-53.361336667"));
+    assert_eq!(nmea.longitude.unwrap(), dec("6.50562"));
     assert_eq!(nmea.fix_type(), Some(FixType::Gps));
     assert_eq!(8, nmea.num_of_fix_satellites.unwrap());
-    assert_eq!(1.03, nmea.hdop.unwrap());
-    assert_eq!(61.7, nmea.altitude.unwrap());
-    assert_eq!(55.2, nmea.geoid_separation.unwrap());
+    assert_eq!(nmea.hdop.unwrap(), dec("1.03"));
+    assert_eq!(nmea.altitude.unwrap(), dec("61.7"));
+    assert_eq!(nmea.geoid_separation.unwrap(), dec("55.2"));
 }
 
 #[test]
@@ -375,9 +376,9 @@ fn test_nmea_parse() {
         println!("test_parse res {:?}", res);
     }
 
-    assert_eq!(nmea.latitude().unwrap(), 53. + 21.6802 / 60.);
-    assert_eq!(nmea.longitude().unwrap(), -(6. + 30.3372 / 60.));
-    assert_eq!(nmea.altitude().unwrap(), 61.7);
+    assert_eq!(nmea.latitude().unwrap(), dec("53.361336667"));
+    assert_eq!(nmea.longitude().unwrap(), dec("-6.50562"));
+    assert_eq!(nmea.altitude().unwrap(), dec("61.7"));
     pretty_assertions::assert_eq!(
         vec![
             "{Gps 2 Some(39.0) Some(223.0) Some(19.0)}",
@@ -573,8 +574,8 @@ fn test_gll() {
     // Example from https://docs.novatel.com/OEM7/Content/Logs/GPGLL.htm
     nmea.parse("$GPGLL,5107.0013414,N,11402.3279144,W,205412.00,A,A*73")
         .unwrap();
-    assert_eq!(51. + 7.0013414 / 60., nmea.latitude().unwrap());
-    assert_eq!(-(114. + 2.3279144 / 60.), nmea.longitude().unwrap());
+    assert_eq!(nmea.latitude().unwrap(), dec("51.116689023"));
+    assert_eq!(nmea.longitude().unwrap(), dec("-114.038798573"));
     assert_eq!(20, nmea.fix_timestamp().unwrap().hour());
     assert_eq!(54, nmea.fix_timestamp().unwrap().minute());
     assert_eq!(12, nmea.fix_timestamp().unwrap().second());
@@ -582,8 +583,8 @@ fn test_gll() {
     // Example from https://www.gpsinformation.org/dale/nmea.htm#GLL
     nmea.parse("$GPGLL,4916.45,N,12311.12,W,225444,A,*1D")
         .unwrap();
-    assert_eq!(49. + 16.45 / 60., nmea.latitude().unwrap());
-    assert_eq!(-(123. + 11.12 / 60.), nmea.longitude().unwrap());
+    assert_eq!(nmea.latitude().unwrap(), dec("49.274166667"));
+    assert_eq!(nmea.longitude().unwrap(), dec("-123.185333333"));
     assert_eq!(22, nmea.fix_timestamp().unwrap().hour());
     assert_eq!(54, nmea.fix_timestamp().unwrap().minute());
     assert_eq!(44, nmea.fix_timestamp().unwrap().second());

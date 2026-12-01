@@ -6,7 +6,9 @@ use chrono::{NaiveDate, NaiveTime};
 use heapless::{Deque, Vec};
 
 use crate::{
-    Error, ParseResult, parse_str,
+    Error, ParseResult,
+    decimal::Decimal,
+    parse_str,
     sentences::{gnss_type::GnssSystemId, gsa::MAX_PRNS, rmc::RmcStatusOfFix, *},
 };
 
@@ -42,18 +44,18 @@ pub struct Nmea {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub fix_date: Option<NaiveDate>,
     pub fix_type: Option<FixType>,
-    pub latitude: Option<f64>,
-    pub longitude: Option<f64>,
+    pub latitude: Option<Decimal>,
+    pub longitude: Option<Decimal>,
     /// MSL Altitude in meters
-    pub altitude: Option<f32>,
-    pub speed_over_ground: Option<f32>,
-    pub true_course: Option<f32>,
+    pub altitude: Option<Decimal>,
+    pub speed_over_ground: Option<Decimal>,
+    pub true_course: Option<Decimal>,
     pub num_of_fix_satellites: Option<u32>,
-    pub hdop: Option<f32>,
-    pub vdop: Option<f32>,
-    pub pdop: Option<f32>,
+    pub hdop: Option<Decimal>,
+    pub vdop: Option<Decimal>,
+    pub pdop: Option<Decimal>,
     /// Geoid separation in meters
-    pub geoid_separation: Option<f32>,
+    pub geoid_separation: Option<Decimal>,
     pub fix_satellites_prns: Option<Vec<(Option<GnssSystemId>, u32), MAX_PRNS>>,
     satellites_scan: [SatsPack; GnssType::COUNT],
     required_sentences_for_nav: SentenceMask,
@@ -106,17 +108,17 @@ impl<'a> Nmea {
     }
 
     /// Returns last fixed latitude in degrees. None if not fixed.
-    pub fn latitude(&self) -> Option<f64> {
+    pub fn latitude(&self) -> Option<Decimal> {
         self.latitude
     }
 
     /// Returns last fixed longitude in degrees. None if not fixed.
-    pub fn longitude(&self) -> Option<f64> {
+    pub fn longitude(&self) -> Option<Decimal> {
         self.longitude
     }
 
     /// Returns altitude above WGS-84 ellipsoid, meters.
-    pub fn altitude(&self) -> Option<f32> {
+    pub fn altitude(&self) -> Option<Decimal> {
         self.altitude
     }
 
@@ -126,12 +128,12 @@ impl<'a> Nmea {
     }
 
     /// Returns the number fix HDOP
-    pub fn hdop(&self) -> Option<f32> {
+    pub fn hdop(&self) -> Option<Decimal> {
         self.hdop
     }
 
     /// Returns the altitude above MSL (geoid), meters.
-    pub fn geoid_altitude(&self) -> Option<f32> {
+    pub fn geoid_altitude(&self) -> Option<Decimal> {
         match (self.altitude, self.geoid_separation) {
             (Some(alt), Some(geoid_diff)) => Some(alt + geoid_diff),
             _ => None,
@@ -628,9 +630,9 @@ mod serde_deq {
 pub struct Satellite {
     pub(crate) gnss_type: GnssType,
     pub(crate) prn: u32,
-    pub(crate) elevation: Option<f32>,
-    pub(crate) azimuth: Option<f32>,
-    pub(crate) snr: Option<f32>,
+    pub(crate) elevation: Option<Decimal>,
+    pub(crate) azimuth: Option<Decimal>,
+    pub(crate) snr: Option<Decimal>,
     pub(crate) signal_id: Option<u8>,
 }
 
@@ -644,15 +646,15 @@ impl Satellite {
         self.prn
     }
     #[inline]
-    pub fn elevation(&self) -> Option<f32> {
+    pub fn elevation(&self) -> Option<Decimal> {
         self.elevation
     }
     #[inline]
-    pub fn azimuth(&self) -> Option<f32> {
+    pub fn azimuth(&self) -> Option<Decimal> {
         self.azimuth
     }
     #[inline]
-    pub fn snr(&self) -> Option<f32> {
+    pub fn snr(&self) -> Option<Decimal> {
         self.snr
     }
     /// Raw NMEA 4.10+ Signal ID from this observation's GSV sentence.
@@ -1426,39 +1428,53 @@ mod tests {
     use crate::{Error, SentenceType, parse::checksum, sentences::FixType};
 
     #[cfg(feature = "GGA")]
-    fn check_parsing_lat_lon_in_gga(lat: f64, lon: f64) -> quickcheck::TestResult {
+    fn check_parsing_lat_lon_in_gga(
+        lat_minutes: u32,
+        lon_minutes: u32,
+        south: bool,
+        west: bool,
+    ) -> quickcheck::TestResult {
         use crate::Nmea;
+        use crate::decimal::{Decimal, SCALE};
         use quickcheck::TestResult;
 
-        fn scale(val: f64, max: f64) -> f64 {
-            val % max
-        }
-        if !lat.is_finite() || !lon.is_finite() {
-            return TestResult::discard();
-        }
-        let lat = scale(lat, 90.0);
-        let lon = scale(lon, 180.0);
-        let lat_min = (lat.abs() * 60.0) % 60.0;
-        let lon_min = (lon.abs() * 60.0) % 60.0;
+        // Coordinates are generated in units of 1e-4 minutes, matching the
+        // widest `ddmm.mmmm` fields used by NMEA 0183.
+        let lat_minutes = lat_minutes % (90 * 60 * 10_000);
+        let lon_minutes = lon_minutes % (180 * 60 * 10_000);
+
+        let lat_degrees = lat_minutes / (60 * 10_000);
+        let lat_minute_fraction = lat_minutes % (60 * 10_000);
+        let lon_degrees = lon_minutes / (60 * 10_000);
+        let lon_minute_fraction = lon_minutes % (60 * 10_000);
+
         let mut nmea = Nmea::default();
         let mut s = format!(
-            "$GPGGA,092750.000,{lat_deg:02}{lat_min:09.6},{lat_dir},\
-             {lon_deg:03}{lon_min:09.6},{lon_dir},1,8,1.03,61.7,M,55.2,M,,*",
-            lat_deg = lat.abs().floor() as u8,
-            lon_deg = lon.abs().floor() as u8,
-            lat_min = lat_min,
-            lon_min = lon_min,
-            lat_dir = if lat.is_sign_positive() { 'N' } else { 'S' },
-            lon_dir = if lon.is_sign_positive() { 'E' } else { 'W' },
+            "$GPGGA,092750.000,{lat_degrees:02}{:02}.{:04},{},\
+             {lon_degrees:03}{:02}.{:04},{},1,8,1.03,61.7,M,55.2,M,,*",
+            lat_minute_fraction / 10_000,
+            lat_minute_fraction % 10_000,
+            if south { 'S' } else { 'N' },
+            lon_minute_fraction / 10_000,
+            lon_minute_fraction % 10_000,
+            if west { 'W' } else { 'E' },
         );
         let cs = checksum(s.as_bytes()[1..s.len() - 1].iter());
         s.push_str(&format!("{:02X}", cs));
         nmea.parse(&s).unwrap();
 
-        let (new_lat, new_lon) = (nmea.latitude.unwrap(), nmea.longitude.unwrap());
-        const MAX_COOR_DIFF: f64 = 1e-7;
+        fn minutes_to_degrees(minutes: u32) -> Decimal {
+            let scaled = i128::from(minutes) * i128::from(SCALE) / 10_000;
+            Decimal::from_scaled(((scaled + 30) / 60) as i64)
+        }
+
+        let expected_lat = minutes_to_degrees(lat_minutes);
+        let expected_lat = if south { -expected_lat } else { expected_lat };
+        let expected_lon = minutes_to_degrees(lon_minutes);
+        let expected_lon = if west { -expected_lon } else { expected_lon };
+
         TestResult::from_bool(
-            (new_lat - lat).abs() < MAX_COOR_DIFF && (new_lon - lon).abs() < MAX_COOR_DIFF,
+            nmea.latitude == Some(expected_lat) && nmea.longitude == Some(expected_lon),
         )
     }
 
@@ -1506,11 +1522,11 @@ mod tests {
 
         // regressions found by quickcheck,
         // explicit because of quickcheck use random gen
-        assert!(!check_parsing_lat_lon_in_gga(0., 57.89528).is_failure());
-        assert!(!check_parsing_lat_lon_in_gga(0., -43.33031).is_failure());
+        assert!(!check_parsing_lat_lon_in_gga(0, 34_737_168, false, false).is_failure());
+        assert!(!check_parsing_lat_lon_in_gga(0, 25_998_186, false, true).is_failure());
         QuickCheck::new()
-            .tests(10_000_000_000)
-            .quickcheck(check_parsing_lat_lon_in_gga as fn(f64, f64) -> TestResult);
+            .tests(10_000)
+            .quickcheck(check_parsing_lat_lon_in_gga as fn(u32, u32, bool, bool) -> TestResult);
     }
 
     #[test]

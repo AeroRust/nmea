@@ -1,9 +1,6 @@
-use nom::{
-    IResult, Parser as _,
-    bytes::complete::take_until,
-    character::complete::char,
-    combinator::{map_res, opt},
-};
+use crate::decimal::Decimal;
+
+use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
 use crate::{Error, NmeaSentence, SentenceType};
 
@@ -34,13 +31,13 @@ use crate::{Error, NmeaSentence, SentenceType};
 #[derive(Clone, PartialEq, Debug)]
 pub struct VhwData {
     /// Heading degrees, True
-    pub heading_true: Option<f64>,
+    pub heading_true: Option<Decimal>,
     /// Heading degrees, Magnetic
-    pub heading_magnetic: Option<f64>,
+    pub heading_magnetic: Option<Decimal>,
     /// Speed of vessel relative to the water, knots
-    pub relative_speed_knots: Option<f64>,
+    pub relative_speed_knots: Option<Decimal>,
     /// Speed of vessel relative to the water, km/hr
-    pub relative_speed_kmph: Option<f64>,
+    pub relative_speed_kmph: Option<Decimal>,
 }
 
 /// # Parse VHW message
@@ -73,8 +70,8 @@ pub fn parse_vhw(sentence: NmeaSentence<'_>) -> Result<VhwData, Error<'_>> {
 
 /// Parses a float value
 /// and returns `None` if the float value can be parsed but the next field does not match the specified character.
-fn do_parse_float_with_char(c: char, i: &str) -> IResult<&str, Option<f64>> {
-    let (i, value) = opt(map_res(take_until(","), crate::sentences::float::parse_f64)).parse(i)?;
+fn do_parse_float_with_char(c: char, i: &str) -> IResult<&str, Option<Decimal>> {
+    let (i, value) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, tag) = opt(char(c)).parse(i)?;
     Ok((i, tag.and(value)))
@@ -107,14 +104,17 @@ fn do_parse_vhw(i: &str) -> IResult<&str, VhwData> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
 
     #[test]
     fn test_do_parse_float_with_char() {
-        assert_eq!(do_parse_float_with_char('T', "1.5,T"), Ok(("", Some(1.5))));
+        assert_eq!(
+            do_parse_float_with_char('T', "1.5,T"),
+            Ok(("", Some(dec("1.5"))))
+        );
         assert_eq!(do_parse_float_with_char('T', "1.5,"), Ok(("", None)));
         assert_eq!(do_parse_float_with_char('T', ","), Ok(("", None)));
     }
@@ -145,20 +145,20 @@ mod tests {
             checksum: 0x4f,
         };
         let vhw_data = parse_vhw(s).unwrap();
-        assert_relative_eq!(vhw_data.heading_true.unwrap(), 100.5);
-        assert_relative_eq!(vhw_data.heading_magnetic.unwrap(), 105.5);
-        assert_relative_eq!(vhw_data.relative_speed_knots.unwrap(), 10.5);
-        assert_relative_eq!(vhw_data.relative_speed_kmph.unwrap(), 19.4);
+        assert_eq!(vhw_data.heading_true.unwrap(), dec("100.5"));
+        assert_eq!(vhw_data.heading_magnetic.unwrap(), dec("105.5"));
+        assert_eq!(vhw_data.relative_speed_knots.unwrap(), dec("10.5"));
+        assert_eq!(vhw_data.relative_speed_kmph.unwrap(), dec("19.4"));
 
         let s = parse_nmea_sentence("$GPVHW,100.5,T,105.5,M,10.5,N,19.4,K*4F").unwrap();
         assert_eq!(s.checksum, s.calc_checksum());
         assert_eq!(s.checksum, 0x4F);
 
         let vhw_data = parse_vhw(s).unwrap();
-        assert_relative_eq!(vhw_data.heading_true.unwrap(), 100.5);
-        assert_relative_eq!(vhw_data.heading_magnetic.unwrap(), 105.5);
-        assert_relative_eq!(vhw_data.relative_speed_knots.unwrap(), 10.5);
-        assert_relative_eq!(vhw_data.relative_speed_kmph.unwrap(), 19.4);
+        assert_eq!(vhw_data.heading_true.unwrap(), dec("100.5"));
+        assert_eq!(vhw_data.heading_magnetic.unwrap(), dec("105.5"));
+        assert_eq!(vhw_data.relative_speed_knots.unwrap(), dec("10.5"));
+        assert_eq!(vhw_data.relative_speed_kmph.unwrap(), dec("19.4"));
     }
 
     #[test]
@@ -192,8 +192,8 @@ mod tests {
             Ok(VhwData {
                 heading_true: None,
                 heading_magnetic: None,
-                relative_speed_knots: Some(10.5),
-                relative_speed_kmph: Some(20.0),
+                relative_speed_knots: Some(dec("10.5")),
+                relative_speed_kmph: Some(dec("20.0")),
             })
         );
 
