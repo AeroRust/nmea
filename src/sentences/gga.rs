@@ -110,8 +110,8 @@ pub fn parse_gga(sentence: NmeaSentence<'_>) -> Result<GgaData, Error<'_>> {
     }
 }
 
-#[cfg(not(feature = "std"))]
 #[cfg(feature = "serde")]
+#[cfg(not(feature = "std"))]
 mod serde_naive_time {
     use super::*;
     use core::fmt::{self, Write};
@@ -214,10 +214,13 @@ mod serde_naive_time {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
-
     use super::*;
     use crate::parse::parse_nmea_sentence;
+    use approx::assert_relative_eq;
+
+    #[cfg(feature = "serde")]
+    #[cfg(not(feature = "std"))]
+    use proptest::prelude::*;
 
     #[test]
     fn test_parse_gga_full() {
@@ -355,5 +358,123 @@ mod tests {
         let gga: GgaData = serde_json::from_str(&serialized).unwrap();
 
         assert_eq!(data.fix_time, gga.fix_time);
+    }
+
+    #[cfg(feature = "serde")]
+    #[cfg(not(feature = "std"))]
+    fn deserialize_json(input: &str) -> Result<Option<Time>, serde_json::Error> {
+        let mut deserializer = serde_json::Deserializer::from_str(input);
+        let value = super::serde_naive_time::deserialize(&mut deserializer)?;
+        deserializer.end()?;
+        Ok(value)
+    }
+
+    #[cfg(feature = "serde")]
+    #[cfg(not(feature = "std"))]
+    #[test]
+    fn deserialize_reads_time_strings() {
+        assert_eq!(
+            deserialize_json("\"00:00:00\"").unwrap(),
+            Some(Time::from_hms(0, 0, 0).unwrap())
+        );
+        assert_eq!(
+            deserialize_json("\"23:59:59.999999999\"").unwrap(),
+            Some(Time::from_hms_nano(23, 59, 59, 999_999_999).unwrap())
+        );
+        assert_eq!(
+            deserialize_json("\"12:34:56.1\"").unwrap(),
+            Some(Time::from_hms_nano(12, 34, 56, 100_000_000).unwrap())
+        );
+        assert_eq!(
+            deserialize_json("\"12:34:56.12345\"").unwrap(),
+            Some(Time::from_hms_nano(12, 34, 56, 123_450_000).unwrap())
+        );
+        assert_eq!(deserialize_json("null").unwrap(), None);
+    }
+
+    #[cfg(feature = "serde")]
+    #[cfg(not(feature = "std"))]
+    #[test]
+    fn deserialize_rejects_leading_plus_signs() {
+        for input in [
+            "\"+12:34:56\"",
+            "\"12:+34:56\"",
+            "\"+1:02:03\"",
+            "\"12:34:+56\"",
+            "\"12:34:56.+1\"",
+            "\"12:34:56.+123\"",
+        ] {
+            assert!(
+                deserialize_json(input).is_err(),
+                "accepted leading plus input {input:?}"
+            );
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[cfg(not(feature = "std"))]
+    #[test]
+    fn deserialize_rejects_malformed_input() {
+        for input in [
+            "\"\"",
+            "\":\"",
+            "\"::\"",
+            "\"12:34\"",
+            "\"12:34:56:78\"",
+            "\"12::56\"",
+            "\"12:34:\"",
+            "\"24:00:00\"",
+            "\"23:60:00\"",
+            "\"23:59:60\"",
+            "\"12:34:56.1234567890\"",
+            "\"12:34:56.12345678a\"",
+            "\"-1:00:00\"",
+            "\" 12:34:56\"",
+            "\"12:34:56 \"",
+            "\"１２:34:56\"",
+            "1",
+            "true",
+            "[]",
+            "{}",
+        ] {
+            assert!(
+                deserialize_json(input).is_err(),
+                "accepted malformed input {input:?}"
+            );
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[cfg(not(feature = "std"))]
+    proptest! {
+        #[test]
+        fn deserialize_roundtrips_valid_times(
+            hour in 0u8..24,
+            minute in 0u8..60,
+            second in 0u8..60,
+            nanosecond in 0u32..1_000_000_000,
+        ) {
+            let expected = Time::from_hms_nano(hour, minute, second, nanosecond).unwrap();
+            let encoded = format!("\"{hour:02}:{minute:02}:{second:02}.{nanosecond:09}\"");
+            prop_assert_eq!(deserialize_json(&encoded).unwrap(), Some(expected));
+        }
+
+        #[test]
+        fn deserialize_accepts_any_fraction_length(frac in "[0-9]{0,9}") {
+            let encoded = format!("\"12:34:56.{frac}\"");
+            let parsed = deserialize_json(&encoded).unwrap().unwrap();
+            let expected_nanoseconds = if frac.is_empty() {
+                0
+            } else {
+                frac.parse::<u32>().unwrap() * 10u32.pow(9 - frac.len() as u32)
+            };
+            prop_assert_eq!(parsed.nanosecond(), expected_nanoseconds);
+        }
+
+        #[test]
+        fn deserialize_never_panics(input in any::<String>()) {
+            let encoded = serde_json::to_string(&input).unwrap();
+            let _ = deserialize_json(&encoded);
+        }
     }
 }
