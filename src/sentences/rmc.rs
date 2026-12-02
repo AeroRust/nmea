@@ -1,9 +1,9 @@
-use chrono::{NaiveDate, NaiveTime};
 use nom::{
     IResult, Parser as _,
     character::complete::{anychar, char, one_of},
     combinator::{cond, map_res, opt},
 };
+use time::{Date, Time};
 
 use crate::{
     Error, SentenceType,
@@ -80,9 +80,9 @@ pub enum RmcNavigationStatus {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RmcData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_date: Option<NaiveDate>,
+    pub fix_date: Option<Date>,
     pub status_of_fix: RmcStatusOfFix,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
@@ -207,6 +207,7 @@ mod tests {
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
+    use crate::sentences::utils::date_opt;
 
     #[test]
     fn parse_rmc_v23_all_fields_have_value() {
@@ -219,11 +220,11 @@ mod tests {
         let rmc_data = parse_rmc(s).unwrap();
         assert_eq!(
             rmc_data.fix_time,
-            Some(NaiveTime::from_hms_milli_opt(22, 54, 46, 330).expect("invalid time"))
+            Some(Time::from_hms_milli(22, 54, 46, 330).expect("invalid time"))
         );
         assert_eq!(
             rmc_data.fix_date,
-            Some(NaiveDate::from_ymd_opt(1994, 11, 19).expect("invalid time"))
+            Some(date_opt(1994, 11, 19).expect("invalid time"))
         );
 
         println!("lat: {}", rmc_data.lat.unwrap());
@@ -266,13 +267,13 @@ mod tests {
 
         assert_eq!(
             fix_time,
-            Some(NaiveTime::from_hms_milli_opt(22, 54, 46, 330).expect("invalid time"))
+            Some(Time::from_hms_milli(22, 54, 46, 330).expect("invalid time"))
         );
         assert_eq!(status_of_fix, RmcStatusOfFix::Autonomous);
 
         assert_eq!(
             fix_date,
-            Some(NaiveDate::from_ymd_opt(1994, 11, 19).expect("invalid time"))
+            Some(date_opt(1994, 11, 19).expect("invalid time"))
         );
         println!("lat: {:?}", lat);
         assert_relative_eq!(lat.unwrap(), 49.0 + 16.45 / 60.);
@@ -334,12 +335,9 @@ mod tests {
             .unwrap();
         assert_eq!(
             fix_time,
-            Some(NaiveTime::from_hms_milli_opt(0, 10, 31, 0).expect("invalid time"))
+            Some(Time::from_hms_milli(0, 10, 31, 0).expect("invalid time"))
         );
-        assert_eq!(
-            fix_date,
-            Some(NaiveDate::from_ymd_opt(2017, 1, 10).expect("invalid time"))
-        );
+        assert_eq!(fix_date, Some(date_opt(2017, 1, 10).expect("invalid time")));
         assert_eq!(status_of_fix, RmcStatusOfFix::Autonomous);
         assert_relative_eq!(lat.unwrap(), (44. + 4.13993 / 60.));
         assert_relative_eq!(lon.unwrap(), -(121. + 18.86023 / 60.));
@@ -371,12 +369,9 @@ mod tests {
             .unwrap();
         assert_eq!(
             fix_time,
-            Some(NaiveTime::from_hms_milli_opt(22, 52, 7, 376).expect("invalid time"))
+            Some(Time::from_hms_milli(22, 52, 7, 376).expect("invalid time"))
         );
-        assert_eq!(
-            fix_date,
-            Some(NaiveDate::from_ymd_opt(2022, 11, 1).expect("invalid time"))
-        );
+        assert_eq!(fix_date, Some(date_opt(2022, 11, 1).expect("invalid time")));
         assert_eq!(status_of_fix, RmcStatusOfFix::Autonomous);
         assert_relative_eq!(lat.unwrap(), (52. + 32.067 / 60.));
         assert_relative_eq!(lon.unwrap(), (13. + 25.658 / 60.));

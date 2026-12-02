@@ -1,4 +1,3 @@
-use chrono::NaiveTime;
 use nom::{
     IResult, Parser as _,
     bytes::complete::take_until,
@@ -6,6 +5,7 @@ use nom::{
     combinator::{map_res, opt},
     error::ErrorKind,
 };
+use time::Time;
 
 use super::utils::{parse_hms, parse_number_in_range};
 use crate::{Error, NmeaSentence, SentenceType};
@@ -116,7 +116,7 @@ pub struct TtmData {
     pub is_target_reference: bool,
     /// Time of data
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub time_of_data: Option<NaiveTime>,
+    pub time_of_data: Option<Time>,
     /// Type of acquisition
     pub type_of_acquisition: Option<TtmTypeOfAcquisition>,
 }
@@ -287,7 +287,7 @@ mod tests {
         assert!(!data.is_target_reference);
         assert_eq!(
             data.time_of_data.unwrap(),
-            NaiveTime::from_hms_opt(10, 0, 23).unwrap()
+            Time::from_hms(10, 0, 23).unwrap()
         );
         assert_eq!(
             data.type_of_acquisition.unwrap(),

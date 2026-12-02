@@ -2,8 +2,8 @@
 
 use core::{fmt, ops::BitOr};
 
-use chrono::{NaiveDate, NaiveTime};
 use heapless::{Deque, Vec};
+use time::{Date, Time};
 
 use crate::{
     Error, ParseResult, parse_str,
@@ -38,9 +38,9 @@ use serde::{de::Visitor, ser::SerializeSeq};
 #[derive(Debug, Clone, Default)]
 pub struct Nmea {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_date: Option<NaiveDate>,
+    pub fix_date: Option<Date>,
     pub fix_type: Option<FixType>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
@@ -58,7 +58,7 @@ pub struct Nmea {
     satellites_scan: [SatsPack; GnssType::COUNT],
     required_sentences_for_nav: SentenceMask,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    last_fix_time: Option<NaiveTime>,
+    last_fix_time: Option<Time>,
     last_txt: Option<TxtData>,
     sentences_for_this_time: SentenceMask,
     pub gsa_cycle_complete: bool,
@@ -96,7 +96,7 @@ impl<'a> Nmea {
     }
 
     /// Returns fix type
-    pub fn fix_timestamp(&self) -> Option<NaiveTime> {
+    pub fn fix_timestamp(&self) -> Option<Time> {
         self.fix_time
     }
 
@@ -527,7 +527,7 @@ impl<'a> Nmea {
         self.last_txt.as_ref()
     }
 
-    fn update_fix_time(&mut self, fix_time: Option<NaiveTime>) -> bool {
+    fn update_fix_time(&mut self, fix_time: Option<Time>) -> bool {
         match (self.last_fix_time, fix_time) {
             (Some(ref last_fix_time), Some(ref new_fix_time)) => {
                 if *last_fix_time != *new_fix_time {

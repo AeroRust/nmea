@@ -1,6 +1,6 @@
 use arrayvec::ArrayString;
-use chrono::{Duration, NaiveTime};
 use nom::{Parser as _, bytes::complete::is_not, character::complete::char, combinator::opt};
+use time::{Duration, Time};
 
 #[cfg(feature = "serde")]
 use serde_with::As;
@@ -29,7 +29,7 @@ use super::utils::array_string;
 #[derive(Debug, PartialEq, Eq)]
 pub struct ZtgData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     #[cfg_attr(
         feature = "serde",
         serde(with = "As::<Option<serde_with::DurationSecondsWithFrac<f64>>>")
@@ -97,7 +97,7 @@ mod tests {
                         + Duration::seconds(59)
                         + Duration::milliseconds(170)
                 ),
-                fix_time: NaiveTime::from_hms_milli_opt(14, 58, 32, 120),
+                fix_time: Time::from_hms_milli(14, 58, 32, 120).ok(),
                 waypoint_id: Some(ArrayString::from("WPT").unwrap()),
             },
             run_parse_ztg("$GPZTG,145832.12,042359.17,WPT*24").unwrap()

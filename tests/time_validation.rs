@@ -1,7 +1,7 @@
-use chrono::{Duration, NaiveTime};
 use nmea::sentences::utils;
 use nom::error::{Error, ErrorKind};
 use quickcheck::QuickCheck;
+use time::{Duration, Time};
 
 #[test]
 fn nonfinite_seconds_return_the_exact_range_error() {
@@ -45,7 +45,7 @@ fn valid_time_rounding_and_duration_millisecond_precision_are_unchanged() {
         utils::parse_hms("125619.1234567899,tail"),
         Ok((
             ",tail",
-            NaiveTime::from_hms_nano_opt(12, 56, 19, 123_456_790).unwrap()
+            Time::from_hms_nano(12, 56, 19, 123_456_790).unwrap()
         ))
     );
     assert_eq!(
@@ -70,13 +70,8 @@ fn generated_times_preserve_exact_quarter_seconds() {
             utils::parse_hms(&input),
             Ok((
                 ",tail",
-                NaiveTime::from_hms_nano_opt(
-                    u32::from(hours),
-                    u32::from(minutes),
-                    u32::from(seconds),
-                    u32::from(quarter) * 250_000_000
-                )
-                .unwrap()
+                Time::from_hms_nano(hours, minutes, seconds, u32::from(quarter) * 250_000_000)
+                    .unwrap()
             ))
         );
         let millis = (i64::from(hours) * 3_600 + i64::from(minutes) * 60 + i64::from(seconds))

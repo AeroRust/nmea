@@ -1,7 +1,6 @@
 use core::str;
 
 use arrayvec::ArrayString;
-use chrono::{Duration, NaiveDate, NaiveTime};
 use nom::{
     IResult, Parser as _,
     branch::alt,
@@ -10,6 +9,7 @@ use nom::{
     combinator::{all_consuming, eof, map, map_parser, map_res, opt, recognize},
     sequence::terminated,
 };
+use time::{Date, Duration, Month, Time};
 
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
@@ -18,14 +18,14 @@ use num_traits::float::FloatCore;
 use crate::Error;
 use crate::sentences::float::{float32, float64, parse_f64};
 
-pub fn parse_hms(i: &str) -> IResult<&str, NaiveTime> {
+pub fn parse_hms(i: &str) -> IResult<&str, Time> {
     map_res(
         (
             map_res(take(2usize), parse_num::<u32>),
             map_res(take(2usize), parse_num::<u32>),
             map_parser(take_until(","), all_consuming(float64)),
         ),
-        |(hour, minutes, sec)| -> core::result::Result<NaiveTime, &'static str> {
+        |(hour, minutes, sec)| -> core::result::Result<Time, &'static str> {
             if !sec.is_finite() {
                 return Err("Invalid time: second is not finite");
             }
@@ -41,13 +41,13 @@ pub fn parse_hms(i: &str) -> IResult<&str, NaiveTime> {
             if sec >= 60. {
                 return Err("Invalid time: sec >= 60");
             }
-            NaiveTime::from_hms_nano_opt(
-                hour,
-                minutes,
-                sec.trunc() as u32,
+            Time::from_hms_nano(
+                hour as u8,
+                minutes as u8,
+                sec.trunc() as u8,
                 (sec.fract() * 1_000_000_000f64).round() as u32,
             )
-            .ok_or("Invalid time")
+            .map_err(|_| "Invalid time")
         },
     )
     .parse(i)
@@ -182,14 +182,14 @@ pub(crate) fn parse_magnetic_variation(i: &str) -> IResult<&str, Option<f32>> {
     .parse(i)
 }
 
-pub(crate) fn parse_date(i: &str) -> IResult<&str, NaiveDate> {
+pub(crate) fn parse_date(i: &str) -> IResult<&str, Date> {
     map_res(
         (
             map_res(take(2usize), parse_num::<u8>),
             map_res(take(2usize), parse_num::<u8>),
             map_res(take(2usize), parse_num::<u8>),
         ),
-        |data| -> Result<NaiveDate, &'static str> {
+        |data| -> Result<Date, &'static str> {
             let (day, month, year) = (u32::from(data.0), u32::from(data.1), i32::from(data.2));
 
             // We only receive a 2digit year code in this message, this has the potential
@@ -209,10 +209,20 @@ pub(crate) fn parse_date(i: &str) -> IResult<&str, NaiveDate> {
             if !(1..=31).contains(&day) {
                 return Err("Invalid day < 1 or > 31");
             }
-            NaiveDate::from_ymd_opt(year, month, day).ok_or("Invalid date")
+            Date::from_calendar_date(
+                year,
+                Month::try_from(month as u8).map_err(|_| "Invalid month")?,
+                day as u8,
+            )
+            .map_err(|_| "Invalid date")
         },
     )
     .parse(i)
+}
+
+#[cfg(test)]
+pub(crate) fn date_opt(year: i32, month: u8, day: u8) -> Option<Date> {
+    Date::from_calendar_date(year, Month::try_from(month).ok()?, day).ok()
 }
 
 pub(crate) fn parse_num<I: str::FromStr>(data: &str) -> Result<I, &'static str> {
@@ -274,7 +284,6 @@ mod tests {
 
     #[test]
     fn test_parse_hms() {
-        use chrono::Timelike;
         let (_, time) = parse_hms("125619,").unwrap();
         assert_eq!(time.hour(), 12);
         assert_eq!(time.minute(), 56);
@@ -289,7 +298,6 @@ mod tests {
 
     #[test]
     fn test_parse_hms_boundaries() {
-        use chrono::Timelike;
         let (_, time) = parse_hms("000000,").unwrap();
         assert_eq!((time.hour(), time.minute(), time.second()), (0, 0, 0));
         let (_, time) = parse_hms("235959.999,").unwrap();
@@ -327,19 +335,19 @@ mod tests {
     #[test]
     fn test_parse_duration_hms() {
         let (_, time) = parse_duration_hms("125619,").unwrap();
-        assert_eq!(time.num_hours(), 12);
-        assert_eq!(time.num_minutes(), 12 * 60 + 56);
-        assert_eq!(time.num_seconds(), 12 * 60 * 60 + 56 * 60 + 19);
+        assert_eq!(time.whole_hours(), 12);
+        assert_eq!(time.whole_minutes(), 12 * 60 + 56);
+        assert_eq!(time.whole_seconds(), 12 * 60 * 60 + 56 * 60 + 19);
         assert_eq!(
-            time.num_nanoseconds().unwrap(),
+            time.whole_nanoseconds(),
             (12 * 60 * 60 + 56 * 60 + 19) * 1_000_000_000
         );
         let (_, time) = parse_duration_hms("125619.5,").unwrap();
-        assert_eq!(time.num_hours(), 12);
-        assert_eq!(time.num_minutes(), 12 * 60 + 56);
-        assert_eq!(time.num_seconds(), 12 * 60 * 60 + 56 * 60 + 19);
+        assert_eq!(time.whole_hours(), 12);
+        assert_eq!(time.whole_minutes(), 12 * 60 + 56);
+        assert_eq!(time.whole_seconds(), 12 * 60 * 60 + 56 * 60 + 19);
         assert_eq!(
-            time.num_nanoseconds().unwrap(),
+            time.whole_nanoseconds(),
             (12 * 60 * 60 + 56 * 60 + 19) * 1_000_000_000 + 500_000_000
         );
     }
@@ -367,28 +375,16 @@ mod tests {
     #[test]
     fn test_parse_date() {
         let (_, date) = parse_date("180283").unwrap();
-        assert_eq!(
-            date,
-            NaiveDate::from_ymd_opt(1983, 2, 18).expect("invalid time")
-        );
+        assert_eq!(date, date_opt(1983, 2, 18).expect("invalid time"));
 
         let (_, date) = parse_date("180299").unwrap();
-        assert_eq!(
-            date,
-            NaiveDate::from_ymd_opt(1999, 2, 18).expect("invalid time")
-        );
+        assert_eq!(date, date_opt(1999, 2, 18).expect("invalid time"));
 
         let (_, date) = parse_date("311200").unwrap();
-        assert_eq!(
-            date,
-            NaiveDate::from_ymd_opt(2000, 12, 31).expect("invalid time")
-        );
+        assert_eq!(date, date_opt(2000, 12, 31).expect("invalid time"));
 
         let (_, date) = parse_date("311282").unwrap();
-        assert_eq!(
-            date,
-            NaiveDate::from_ymd_opt(2082, 12, 31).expect("invalid time")
-        );
+        assert_eq!(date, date_opt(2082, 12, 31).expect("invalid time"));
     }
 
     #[test]

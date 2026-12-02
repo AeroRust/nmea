@@ -1,10 +1,10 @@
-use chrono::NaiveTime;
 use nom::{
     IResult, Parser as _,
     bytes::complete::take_until,
     character::complete::{char, one_of},
     combinator::{map_res, opt},
 };
+use time::Time;
 
 use crate::{
     Error, SentenceType,
@@ -34,7 +34,7 @@ pub struct GgaData {
         cfg_attr(feature = "serde", serde(with = "serde_naive_time"))
     )]
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     pub fix_type: Option<FixType>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
@@ -117,46 +117,73 @@ mod serde_naive_time {
     use core::fmt::{self, Write};
     use serde::de::Visitor;
 
-    pub fn serialize<S>(v: &Option<NaiveTime>, s: S) -> Result<S::Ok, S::Error>
+    pub fn serialize<S>(v: &Option<Time>, s: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
     {
         match v {
             Some(time) => {
                 let mut str: heapless::String<32> = heapless::String::new();
-                write!(&mut str, "{}", time).map_err(serde::ser::Error::custom)?;
+                write!(
+                    &mut str,
+                    "{:02}:{:02}:{:02}.{:09}",
+                    time.hour(),
+                    time.minute(),
+                    time.second(),
+                    time.nanosecond()
+                )
+                .map_err(serde::ser::Error::custom)?;
                 s.serialize_str(&str)
             }
             None => s.serialize_none(),
         }
     }
 
-    struct NaiveTimeVisitor;
+    fn parse_time(value: &str) -> Option<Time> {
+        let (hms, fraction) = value.split_once('.').unwrap_or((value, ""));
+        let mut parts = hms.split(':');
 
-    impl<'de> Visitor<'de> for NaiveTimeVisitor {
-        type Value = NaiveTime;
+        let all_digits = |s: &&str| s.bytes().all(|b| b.is_ascii_digit());
+        let mut next = || parts.next().filter(all_digits)?.parse().ok();
+
+        let (hour, minute, second) = (next()?, next()?, next()?);
+
+        if parts.next().is_some() || fraction.len() > 9 || !all_digits(&fraction) {
+            return None;
+        }
+        let nanosecond = fraction
+            .bytes()
+            .chain(core::iter::repeat(b'0'))
+            .take(9)
+            .fold(0, |v, b| v * 10 + u32::from(b - b'0'));
+
+        Time::from_hms_nano(hour, minute, second, nanosecond).ok()
+    }
+
+    struct TimeVisitor;
+
+    impl<'de> Visitor<'de> for TimeVisitor {
+        type Value = Time;
 
         fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-            formatter.write_str("expecting NaiveTime in format H:M:S.f")
+            formatter.write_str("expecting Time in format H:M:S.f")
         }
 
         fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
         where
             E: serde::de::Error,
         {
-            let time =
-                NaiveTime::parse_from_str(v, "%H:%M:%S%.f").map_err(serde::de::Error::custom)?;
-            return Ok(time);
+            parse_time(v).ok_or(serde::de::Error::custom("invalid time"))
         }
     }
 
     struct OptionVisitor;
 
     impl<'de> Visitor<'de> for OptionVisitor {
-        type Value = Option<NaiveTime>;
+        type Value = Option<Time>;
 
         fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-            formatter.write_str("expecting Option<NaiveTime>")
+            formatter.write_str("expecting Option<Time>")
         }
 
         fn visit_none<E>(self) -> Result<Self::Value, E>
@@ -171,13 +198,13 @@ mod serde_naive_time {
             D: serde::Deserializer<'de>,
         {
             let time = deserializer
-                .deserialize_str(NaiveTimeVisitor)
+                .deserialize_str(TimeVisitor)
                 .map_err(serde::de::Error::custom)?;
             Ok(Some(time))
         }
     }
 
-    pub fn deserialize<'de, D>(d: D) -> Result<Option<NaiveTime>, D::Error>
+    pub fn deserialize<'de, D>(d: D) -> Result<Option<Time>, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
@@ -203,7 +230,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             data.fix_time,
-            Some(NaiveTime::from_hms_opt(3, 37, 45).expect("invalid time"))
+            Some(Time::from_hms(3, 37, 45).expect("invalid time"))
         );
         assert_eq!(data.fix_type.unwrap(), FixType::Gps);
         assert_relative_eq!(data.latitude.unwrap(), 56. + 50.82344 / 60.);
@@ -256,7 +283,7 @@ mod tests {
 
         assert_eq!(
             data.fix_time,
-            Some(NaiveTime::from_hms_milli_opt(3, 37, 45, 222).expect("invalid time"))
+            Some(Time::from_hms_milli(3, 37, 45, 222).expect("invalid time"))
         );
 
         let serialized = serde_json::to_string(&data).unwrap();
@@ -279,7 +306,7 @@ mod tests {
 
         assert_eq!(
             data.fix_time,
-            Some(NaiveTime::from_hms_nano_opt(3, 37, 45, 222_222_222).expect("invalid time"))
+            Some(Time::from_hms_nano(3, 37, 45, 222_222_222).expect("invalid time"))
         );
 
         let serialized = serde_json::to_string(&data).unwrap();
@@ -302,7 +329,7 @@ mod tests {
 
         assert_eq!(
             data.fix_time,
-            Some(NaiveTime::from_hms_opt(3, 37, 45).expect("invalid time"))
+            Some(Time::from_hms(3, 37, 45).expect("invalid time"))
         );
 
         let serialized = serde_json::to_string(&data).unwrap();

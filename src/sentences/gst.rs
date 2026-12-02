@@ -1,6 +1,6 @@
 use crate::{Error, SentenceType, parse::NmeaSentence, sentences::utils::parse_hms};
-use chrono::NaiveTime;
 use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
+use time::Time;
 
 /// GST - GPS Pseudorange Noise Statistics
 /// ```text
@@ -25,7 +25,7 @@ use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 #[derive(Debug, PartialEq)]
 pub struct GstData {
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub time: Option<NaiveTime>,
+    pub time: Option<Time>,
     pub rms_sd: Option<f32>,
     pub ellipse_semi_major_sd: Option<f32>,
     pub ellipse_semi_minor_sd: Option<f32>,
@@ -99,7 +99,7 @@ mod tests {
     fn test_parse_gst() {
         assert_eq!(
             GstData {
-                time: NaiveTime::from_hms_micro_opt(18, 21, 41, 00),
+                time: Time::from_hms_micro(18, 21, 41, 00).ok(),
                 rms_sd: Some(15.5),
                 ellipse_semi_major_sd: Some(15.3),
                 ellipse_semi_minor_sd: Some(7.2),
