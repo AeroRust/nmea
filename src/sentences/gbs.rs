@@ -4,7 +4,7 @@ use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 use crate::{
     Error, SentenceType,
     parse::NmeaSentence,
-    sentences::utils::{number, parse_hms, parse_lat_lon},
+    sentences::utils::{number, parse_hms},
 };
 
 /// GBS - GPS Satellite Fault Detection
@@ -44,8 +44,11 @@ fn do_parse_gbs(i: &str) -> IResult<&str, GbsData> {
     let (i, _) = char(',').parse(i)?;
 
     // 2. Expected 1-sigma error in latitude (meters)
+    let (i, lat_error) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, _) = char(',').parse(i)?;
+
     // 3. Expected 1-sigma error in longitude (meters)
-    let (i, lat_lon_errors) = parse_lat_lon(i)?;
+    let (i, lon_error) = opt(crate::sentences::float::float64).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 4. Expected 1-sigma error in altitude (meters)
@@ -71,8 +74,8 @@ fn do_parse_gbs(i: &str) -> IResult<&str, GbsData> {
         i,
         GbsData {
             time,
-            lat_error: lat_lon_errors.map(|(lat, _lon)| lat),
-            lon_error: lat_lon_errors.map(|(_lat, lon)| lon),
+            lat_error,
+            lon_error,
             alt_error,
             most_likely_failed_sat,
             missed_probability,
@@ -93,5 +96,58 @@ pub fn parse_gbs(sentence: NmeaSentence<'_>) -> Result<GbsData, Error<'_>> {
         })
     } else {
         Ok(do_parse_gbs(sentence.data)?.1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse::parse_nmea_sentence;
+
+    fn run_parse_gbs(line: &str) -> Result<GbsData, Error<'_>> {
+        let s = parse_nmea_sentence(line).expect("GBS sentence initial parse failed");
+        assert_eq!(s.checksum, s.calc_checksum());
+        parse_gbs(s)
+    }
+
+    #[test]
+    fn test_parse_gbs_error_estimates_in_meters() {
+        assert_eq!(
+            GbsData {
+                time: NaiveTime::from_hms_opt(23, 54, 58),
+                lat_error: Some(1.4),
+                lon_error: Some(1.3),
+                alt_error: Some(3.1),
+                most_likely_failed_sat: Some(3),
+                missed_probability: None,
+                bias_estimate: Some(-21.4),
+                bias_standard_deviation: Some(3.8),
+            },
+            run_parse_gbs("$GPGBS,235458.00,1.4,1.3,3.1,03,,-21.4,3.8*5B").unwrap()
+        );
+    }
+
+    #[test]
+    fn test_parse_gbs_empty_fields() {
+        assert_eq!(
+            GbsData {
+                time: NaiveTime::from_hms_opt(18, 16, 4),
+                lat_error: None,
+                lon_error: None,
+                alt_error: None,
+                most_likely_failed_sat: None,
+                missed_probability: None,
+                bias_estimate: None,
+                bias_standard_deviation: None,
+            },
+            run_parse_gbs("$GNGBS,181604.00,,,,,,,*7B").unwrap()
+        );
+    }
+
+    #[test]
+    fn test_parse_gbs_rejects_coordinate_fields() {
+        assert!(
+            run_parse_gbs("$GPGBS,235458.00,4916.45,N,12311.12,W,3.1,03,,-21.4,3.8*7D").is_err()
+        );
     }
 }
