@@ -15,6 +15,8 @@ fn test_all_supported_messages() {
         (SentenceType::BWC, "$GPBWC,220516,5130.02,N,00046.34,W,213.8,T,218.0,M,0004.6,N,EGLM*21"),
         // BWW
         (SentenceType::BWW, "$GPBWW,213.8,T,218.0,M,TOWPT,FROMWPT*42"),
+        // GBS
+        (SentenceType::GBS, "$GPGBS,235458.00,1.4,1.3,3.1,03,,-21.4,3.8*5B"),
         // GGA
         (SentenceType::GGA, "$GPGGA,133605.0,5521.75946,N,03731.93769,E,0,00,,,M,,M,,*4F"),
         // GLL
