@@ -108,6 +108,119 @@ pub fn parse_nmea_sentence(sentence: &str) -> core::result::Result<NmeaSentence<
     }
 }
 
+/// A structurally valid NMEA 0183 sentence whose message ID is not one of the
+/// crate's known [`SentenceType`]s — typically a vendor or proprietary
+/// sentence such as `$PGRME`, `$PUBA` or `$PMTC`.
+///
+/// Every field borrows from the input string, so this is allocation-free and
+/// `no_std` friendly. The checksum is verified by [`parse_vendor_sentence`],
+/// exactly as [`parse_str`] does for known sentences.
+///
+/// # Example
+///
+/// ```
+/// use nmea::parse_vendor_sentence;
+///
+/// // Garmin estimated position error (PGRME) is not a known SentenceType.
+/// let v = parse_vendor_sentence("$PGRME,3.0,M,10.0,M,3.0,M*1F").unwrap();
+/// assert_eq!(v.talker_id, "PG");
+/// assert_eq!(v.message_id, "RME");
+/// assert_eq!(v.data, "3.0,M,10.0,M,3.0,M");
+/// ```
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct VendorSentence<'a> {
+    /// The two-character talker ID (e.g. `"PG"`).
+    pub talker_id: &'a str,
+    /// The message ID exactly as it appeared between the talker ID and the
+    /// first `,` (e.g. `"RME"`). Vendor message IDs have no fixed length, so
+    /// this is not normalised and not truncated to three characters.
+    pub message_id: &'a str,
+    /// The comma-separated payload between the message ID and `*`.
+    pub data: &'a str,
+    /// The checksum carried by the `*HH` suffix.
+    pub checksum: u8,
+}
+
+impl VendorSentence<'_> {
+    /// The checksum this sentence should carry, computed over `talker_id`,
+    /// `message_id`, `,` and `data` (without the `$` and `*HH` framing), the
+    /// same span [`NmeaSentence::calc_checksum`] covers.
+    pub fn calc_checksum(&self) -> u8 {
+        checksum(
+            self.talker_id
+                .as_bytes()
+                .iter()
+                .chain(self.message_id.as_bytes())
+                .chain(b",")
+                .chain(self.data.as_bytes()),
+        )
+    }
+}
+
+fn do_parse_vendor_sentence(i: &str) -> IResult<&str, VendorSentence<'_>> {
+    let (i, talker_id) = preceded(char('$'), take(2usize)).parse(i)?;
+    let (i, message_id) = take_until(",").parse(i)?;
+    let (i, _) = char(',').parse(i)?;
+    let (i, data) = take_until("*").parse(i)?;
+    let (i, checksum) = parse_checksum(i)?;
+
+    Ok((
+        i,
+        VendorSentence {
+            talker_id,
+            message_id,
+            data,
+            checksum,
+        },
+    ))
+}
+
+/// Parse a structurally valid NMEA 0183 sentence whose message ID is **not**
+/// known to the crate — a vendor or proprietary sentence such as `$PGRME,...`,
+/// `$PUBA,...` or `$PMTC,...`.
+///
+/// Unlike [`parse_nmea_sentence`], the message ID does not have to be a member
+/// of [`SentenceType`], so vendor sentences parse instead of failing with
+/// [`Error::Unknown`]. This is the non-breaking way to consume vendor sentences
+/// while the crate settles on a first-class representation for them
+/// (see <https://github.com/AeroRust/nmea/issues/90>).
+///
+/// The checksum is verified and a mismatch returns [`Error::ChecksumMismatch`],
+/// matching [`parse_str`]. One optional `LF`, `CRLF` or `CR` terminator is
+/// accepted.
+///
+/// # Errors
+///
+/// - [`Error::SentenceLength`] when longer than [`SENTENCE_MAX_LEN`].
+/// - [`Error::ChecksumMismatch`] when `*HH` does not match the computed value.
+/// - [`Error::ParsingError`] when the sentence is not structurally valid NMEA.
+pub fn parse_vendor_sentence(
+    sentence: &str,
+) -> core::result::Result<VendorSentence<'_>, Error<'_>> {
+    if sentence.len() > SENTENCE_MAX_LEN {
+        return Err(Error::SentenceLength(sentence.len()));
+    }
+
+    let vendor = all_consuming(terminated(
+        do_parse_vendor_sentence,
+        opt(alt((tag("\r\n"), tag("\n"), tag("\r")))),
+    ))
+    .parse(sentence)?
+    .1;
+
+    let calculated = vendor.calc_checksum();
+    if vendor.checksum == calculated {
+        Ok(vendor)
+    } else {
+        Err(Error::ChecksumMismatch {
+            calculated,
+            found: vendor.checksum,
+        })
+    }
+}
+
 /// The result of parsing a single NMEA message.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
