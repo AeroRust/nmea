@@ -2,18 +2,26 @@ use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 
-use nmea::Error;
+use nmea::{Decimal, Error};
 use nom::{
-    Parser as _, bytes::complete::*, character::complete::*, combinator::*, number::complete::*,
+    IResult, Parser as _, bytes::complete::*, character::complete::*, combinator::*,
     sequence::preceded,
 };
 
 #[allow(dead_code)]
 struct MockBodData<'a> {
-    bearing_true: Option<f32>,
-    bearing_magnetic: Option<f32>,
+    bearing_true: Option<Decimal>,
+    bearing_magnetic: Option<Decimal>,
     to_waypoint: Option<&'a str>,
     from_waypoint: Option<&'a str>,
+}
+
+fn decimal(input: &str) -> IResult<&str, Decimal> {
+    let at = input.bytes().position(|b| b == b',').unwrap_or(input.len());
+    let value = input[..at].parse().map_err(|_| {
+        nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Float))
+    })?;
+    Ok((&input[at..], value))
 }
 
 static BOD_SENTENCE: &str = "097.0,T,103.2,M,POINTB,POINTA";
@@ -58,7 +66,7 @@ fn parsing_combinators_benchmark(c: &mut Criterion) {
 
 fn parse_bod_discard_comma(i: &str) -> Result<MockBodData<'_>, Error<'_>> {
     // 1. Bearing Degrees, True
-    let (i, bearing_true) = opt(map_parser(take_until(","), float)).parse(i)?;
+    let (i, bearing_true) = opt(decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 2. T = True
@@ -66,7 +74,7 @@ fn parse_bod_discard_comma(i: &str) -> Result<MockBodData<'_>, Error<'_>> {
     let (i, _) = char(',').parse(i)?;
 
     // 3. Bearing Degrees, Magnetic
-    let (i, bearing_magnetic) = opt(float).parse(i)?;
+    let (i, bearing_magnetic) = opt(decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
     // 4. M = Magnetic
@@ -92,13 +100,13 @@ fn parse_bod_discard_comma(i: &str) -> Result<MockBodData<'_>, Error<'_>> {
 
 fn parse_bod_with_preceded(i: &str) -> Result<MockBodData<'_>, Error<'_>> {
     // 1. Bearing Degrees, True
-    let (i, bearing_true) = opt(map_parser(take_until(","), float)).parse(i)?;
+    let (i, bearing_true) = opt(decimal).parse(i)?;
 
     // 2. T = True
     let (i, _) = preceded(char(','), char('T')).parse(i)?;
 
     // 3. Bearing Degrees, Magnetic
-    let (i, bearing_magnetic) = preceded(char(','), opt(float)).parse(i)?;
+    let (i, bearing_magnetic) = preceded(char(','), opt(decimal)).parse(i)?;
 
     // 4. M = Magnetic
     let (i, _) = preceded(char(','), char('M')).parse(i)?;

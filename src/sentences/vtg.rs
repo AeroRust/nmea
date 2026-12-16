@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
 use crate::{Error, SentenceType, parse::NmeaSentence};
@@ -21,23 +23,24 @@ use crate::{Error, SentenceType, parse::NmeaSentence};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VtgData {
-    pub true_course: Option<f32>,
-    pub speed_over_ground: Option<f32>,
+    pub true_course: Option<Decimal>,
+    pub speed_over_ground: Option<Decimal>,
 }
 
 fn do_parse_vtg(i: &str) -> IResult<&str, VtgData> {
-    let (i, true_course) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, true_course) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('T')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, _magn_course) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, _magn_course) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('M')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, knots_ground_speed) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, knots_ground_speed) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('N')).parse(i)?;
-    let (i, kph_ground_speed) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, _) = char(',').parse(i)?;
+    let (i, kph_ground_speed) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('K')).parse(i)?;
 
@@ -47,7 +50,7 @@ fn do_parse_vtg(i: &str) -> IResult<&str, VtgData> {
             true_course,
             speed_over_ground: match (knots_ground_speed, kph_ground_speed) {
                 (Some(val), _) => Some(val),
-                (_, Some(val)) => Some(val / 1.852),
+                (_, Some(val)) => Some(val / Decimal::from_scaled(1_852_000_000)),
                 (None, None) => None,
             },
         },
@@ -101,6 +104,7 @@ pub fn parse_vtg(sentence: NmeaSentence<'_>) -> Result<VtgData, Error<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decimal::dec;
     use crate::{Error, parse::parse_nmea_sentence};
 
     fn run_parse_vtg(line: &str) -> Result<VtgData, Error<'_>> {
@@ -120,17 +124,41 @@ mod tests {
         );
         assert_eq!(
             VtgData {
-                true_course: Some(360.),
-                speed_over_ground: Some(0.),
+                true_course: Some(dec("360.")),
+                speed_over_ground: Some(dec("0.")),
             },
             run_parse_vtg("$GPVTG,360.0,T,348.7,M,000.0,N,000.0,K*43").unwrap()
         );
         assert_eq!(
             VtgData {
-                true_course: Some(54.7),
-                speed_over_ground: Some(5.5),
+                true_course: Some(dec("54.7")),
+                speed_over_ground: Some(dec("5.5")),
             },
             run_parse_vtg("$GPVTG,054.7,T,034.4,M,005.5,N,010.2,K*48").unwrap()
+        );
+    }
+
+    #[test]
+    fn kph_fallback_converts_to_knots() {
+        let (_, data) = do_parse_vtg("054.7,T,034.4,M,,N,010.2,K,").unwrap();
+        assert_eq!(data.true_course, Some(dec("54.7")));
+        assert_eq!(data.speed_over_ground, Some(dec("5.507559395")));
+    }
+
+    #[test]
+    fn wrong_sentence_header_is_reported() {
+        let sentence = NmeaSentence {
+            talker_id: "GP",
+            message_id: SentenceType::GGA,
+            data: "",
+            checksum: 0,
+        };
+        assert_eq!(
+            parse_vtg(sentence),
+            Err(Error::WrongSentenceHeader {
+                expected: SentenceType::VTG,
+                found: SentenceType::GGA,
+            })
         );
     }
 }

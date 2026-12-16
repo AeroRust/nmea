@@ -5,6 +5,9 @@ use nmea::sentences::gsa::{GsaData, GsaMode1, GsaMode2};
 use nmea::{Error, ParseResult};
 use nom::error::{Error as NomError, ErrorKind};
 
+mod common;
+use common::dec;
+
 fn sentence(body: &str) -> String {
     let checksum = body.bytes().fold(0, |value, byte| value ^ byte);
     format!("${body}*{checksum:02X}")
@@ -40,9 +43,9 @@ fn supported_and_absent_system_ids_keep_existing_talker_inference() {
                 mode1: GsaMode1::Automatic,
                 mode2: GsaMode2::Fix3D,
                 fix_sats_prn: heapless::Vec::from_slice(&[1]).unwrap(),
-                pdop: Some(1.0),
-                hdop: Some(0.8),
-                vdop: Some(0.6),
+                pdop: Some(dec("1.0")),
+                hdop: Some(dec("0.8")),
+                vdop: Some(dec("0.6")),
                 system_id: expected_id,
                 talker_id: heapless::String::try_from(talker).unwrap(),
             })),

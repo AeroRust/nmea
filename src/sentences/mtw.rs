@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use nom::{
     IResult, Parser as _,
     character::complete::{char, one_of},
@@ -23,7 +25,7 @@ use crate::{Error, SentenceType, parse::NmeaSentence};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq)]
 pub struct MtwData {
-    pub temperature: Option<f64>,
+    pub temperature: Option<Decimal>,
 }
 
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -60,7 +62,7 @@ pub fn parse_mtw(sentence: NmeaSentence<'_>) -> Result<MtwData, Error<'_>> {
 }
 
 fn do_parse_mtw(i: &str) -> IResult<&str, MtwData> {
-    let (i, temperature_value) = opt(crate::sentences::float::float64).parse(i)?;
+    let (i, temperature_value) = opt(crate::decimal::decimal).parse(i)?;
     preceded(char(','), one_of("C")).parse(i)?;
     Ok((
         i,
@@ -73,6 +75,7 @@ fn do_parse_mtw(i: &str) -> IResult<&str, MtwData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decimal::dec;
     use crate::parse::parse_nmea_sentence;
 
     #[test]
@@ -81,7 +84,7 @@ mod tests {
         assert_eq!(s.checksum, s.calc_checksum());
         assert_eq!(s.checksum, 0x1B);
         let mtw_data = parse_mtw(s).unwrap();
-        assert_eq!(Some(17.9), mtw_data.temperature);
+        assert_eq!(Some(dec("17.9")), mtw_data.temperature);
     }
 
     #[test]

@@ -1,9 +1,6 @@
-use nom::{
-    IResult, Parser as _,
-    bytes::complete::take_until,
-    character::complete::char,
-    combinator::{map_res, opt},
-};
+use crate::decimal::Decimal;
+
+use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
 use crate::{Error, NmeaSentence, SentenceType};
 
@@ -24,7 +21,7 @@ use crate::{Error, NmeaSentence, SentenceType};
 #[derive(Debug, PartialEq)]
 pub struct HdtData {
     /// Heading, degrees True
-    pub heading: Option<f32>,
+    pub heading: Option<Decimal>,
 }
 
 /// # Parse HDT message
@@ -52,8 +49,7 @@ pub fn parse_hdt(sentence: NmeaSentence<'_>) -> Result<HdtData, Error<'_>> {
 }
 
 fn do_parse_hdt(i: &str) -> IResult<&str, HdtData> {
-    let (i, heading) =
-        opt(map_res(take_until(","), crate::sentences::float::parse_f32)).parse(i)?;
+    let (i, heading) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = char('T').parse(i)?;
     Ok((i, HdtData { heading }))
@@ -61,7 +57,7 @@ fn do_parse_hdt(i: &str) -> IResult<&str, HdtData> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -75,7 +71,7 @@ mod tests {
             checksum: 0x03,
         })
         .unwrap();
-        assert_relative_eq!(data.heading.unwrap(), 274.07);
+        assert_eq!(data.heading.unwrap(), dec("274.07"));
 
         let s = parse_nmea_sentence("$GPHDT,,T*1B").unwrap();
         assert_eq!(s.checksum, s.calc_checksum());

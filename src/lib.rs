@@ -9,6 +9,9 @@
 //!
 //! Units used: **celsius**, **degrees**, **knots**, **meters** for altitude.
 //!
+//! Measurement values are represented by [`Decimal`], a fixed-point decimal
+//! with nine fractional digits. The crate does not use binary floating point.
+//!
 //! Check the feature flags below for all the supported sentences.
 //!
 //! ## Crate features
@@ -29,12 +32,15 @@
 #![cfg_attr(not(any(feature = "std", test)), no_std)]
 #![deny(unsafe_code, rustdoc::broken_intra_doc_links)]
 
+mod decimal;
 mod error;
 pub(crate) mod parse;
 mod parser;
 
 pub mod sentences;
 
+#[doc(inline)]
+pub use decimal::{Decimal, ParseDecimalError};
 #[doc(inline)]
 pub use parser::*;
 

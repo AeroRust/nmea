@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
 use crate::{Error, SentenceType, parse::NmeaSentence};
@@ -16,27 +18,27 @@ use crate::{Error, SentenceType, parse::NmeaSentence};
 #[derive(Debug, PartialEq)]
 pub struct MdaData {
     /// Pressure in inches of mercury
-    pub pressure_in_hg: Option<f32>,
+    pub pressure_in_hg: Option<Decimal>,
     /// Pressure in bars
-    pub pressure_bar: Option<f32>,
+    pub pressure_bar: Option<Decimal>,
     /// Air temp, deg celsius
-    pub air_temp_deg: Option<f32>,
+    pub air_temp_deg: Option<Decimal>,
     /// Water temp, deg celsius
-    pub water_temp_deg: Option<f32>,
+    pub water_temp_deg: Option<Decimal>,
     /// Relative humidity, percent
-    pub rel_humidity: Option<f32>,
+    pub rel_humidity: Option<Decimal>,
     /// Absolute humidity, percent
-    pub abs_humidity: Option<f32>,
+    pub abs_humidity: Option<Decimal>,
     /// Dew point, degrees celsius
-    pub dew_point: Option<f32>,
+    pub dew_point: Option<Decimal>,
     /// True Wind Direction, NED degrees
-    pub wind_direction_true: Option<f32>,
+    pub wind_direction_true: Option<Decimal>,
     /// Magnetic Wind Direction, NED degrees
-    pub wind_direction_magnetic: Option<f32>,
+    pub wind_direction_magnetic: Option<Decimal>,
     /// Wind speed knots
-    pub wind_speed_knots: Option<f32>,
+    pub wind_speed_knots: Option<Decimal>,
     /// Wind speed meters/second
-    pub wind_speed_ms: Option<f32>,
+    pub wind_speed_ms: Option<Decimal>,
 }
 
 /// # Parse MDA message
@@ -83,43 +85,43 @@ pub fn parse_mda(sentence: NmeaSentence<'_>) -> Result<MdaData, Error<'_>> {
 }
 
 fn do_parse_mda(i: &str) -> IResult<&str, MdaData> {
-    let (i, pressure_in_hg) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, pressure_in_hg) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('I')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, pressure_bar) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, pressure_bar) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('B')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, air_temp_deg) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, air_temp_deg) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('C')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, water_temp_deg) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, water_temp_deg) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('C')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, rel_humidity) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, rel_humidity) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, abs_humidity) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, abs_humidity) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, dew_point) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, dew_point) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('C')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, wind_direction_true) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, wind_direction_true) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('T')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, wind_direction_magnetic) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, wind_direction_magnetic) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('M')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, wind_speed_knots) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, wind_speed_knots) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('N')).parse(i)?;
     let (i, _) = char(',').parse(i)?;
-    let (i, wind_speed_ms) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, wind_speed_ms) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('M')).parse(i)?;
 
@@ -143,7 +145,7 @@ fn do_parse_mda(i: &str) -> IResult<&str, MdaData> {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
     use crate::parse::parse_nmea_sentence;
@@ -158,16 +160,16 @@ mod tests {
         assert_eq!(s.checksum, s.calc_checksum());
         assert_eq!(s.checksum, 0x66);
         let mda_data = parse_mda(s).unwrap();
-        assert_relative_eq!(29.7544, mda_data.pressure_in_hg.unwrap());
-        assert_relative_eq!(1.0076, mda_data.pressure_bar.unwrap());
-        assert_relative_eq!(35.5, mda_data.air_temp_deg.unwrap());
+        assert_eq!(mda_data.pressure_in_hg.unwrap(), dec("29.7544"));
+        assert_eq!(mda_data.pressure_bar.unwrap(), dec("1.0076"));
+        assert_eq!(mda_data.air_temp_deg.unwrap(), dec("35.5"));
         assert!(mda_data.water_temp_deg.is_none());
-        assert_relative_eq!(42.1, mda_data.rel_humidity.unwrap());
+        assert_eq!(mda_data.rel_humidity.unwrap(), dec("42.1"));
         assert!(mda_data.abs_humidity.is_none());
-        assert_relative_eq!(20.6, mda_data.dew_point.unwrap());
-        assert_relative_eq!(116.4, mda_data.wind_direction_true.unwrap());
-        assert_relative_eq!(107.7, mda_data.wind_direction_magnetic.unwrap());
-        assert_relative_eq!(1.2, mda_data.wind_speed_knots.unwrap());
-        assert_relative_eq!(0.6, mda_data.wind_speed_ms.unwrap());
+        assert_eq!(mda_data.dew_point.unwrap(), dec("20.6"));
+        assert_eq!(mda_data.wind_direction_true.unwrap(), dec("116.4"));
+        assert_eq!(mda_data.wind_direction_magnetic.unwrap(), dec("107.7"));
+        assert_eq!(mda_data.wind_speed_knots.unwrap(), dec("1.2"));
+        assert_eq!(mda_data.wind_speed_ms.unwrap(), dec("0.6"));
     }
 }

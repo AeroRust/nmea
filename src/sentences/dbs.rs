@@ -1,3 +1,5 @@
+use crate::decimal::Decimal;
+
 use nom::{Parser as _, character::complete::char, combinator::opt};
 
 use crate::{Error, NmeaSentence, ParseResult, SentenceType};
@@ -30,9 +32,9 @@ use crate::{Error, NmeaSentence, ParseResult, SentenceType};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq)]
 pub struct DbsData {
-    pub water_depth_feet: Option<f32>,
-    pub water_depth_meters: Option<f32>,
-    pub water_depth_fathoms: Option<f32>,
+    pub water_depth_feet: Option<Decimal>,
+    pub water_depth_meters: Option<Decimal>,
+    pub water_depth_fathoms: Option<Decimal>,
 }
 
 impl From<DbsData> for ParseResult {
@@ -53,17 +55,17 @@ pub fn parse_dbs(sentence: NmeaSentence<'_>) -> Result<DbsData, Error<'_>> {
 }
 
 fn do_parse_dbs(i: &str) -> Result<DbsData, Error<'_>> {
-    let (i, water_depth_feet) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, water_depth_feet) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = char('f').parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
-    let (i, water_depth_meters) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, water_depth_meters) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = char('M').parse(i)?;
     let (i, _) = char(',').parse(i)?;
 
-    let (i, water_depth_fathoms) = opt(crate::sentences::float::float32).parse(i)?;
+    let (i, water_depth_fathoms) = opt(crate::decimal::decimal).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (_, _) = char('F').parse(i)?;
 
@@ -82,7 +84,7 @@ fn do_parse_dbs(i: &str) -> Result<DbsData, Error<'_>> {
 
 #[cfg(test)]
 mod test {
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use crate::parse_nmea_sentence;
 
@@ -91,9 +93,9 @@ mod test {
     fn parse_dbs_with_full_sentence() {
         let sentence = parse_nmea_sentence("$SDDBS,45.0,f,13.7,M,7.5,F*68").unwrap();
         let data = parse_dbs(sentence).unwrap();
-        assert_relative_eq!(data.water_depth_feet.unwrap(), 45.0);
-        assert_relative_eq!(data.water_depth_meters.unwrap(), 13.7);
-        assert_relative_eq!(data.water_depth_fathoms.unwrap(), 7.5);
+        assert_eq!(data.water_depth_feet.unwrap(), dec("45"));
+        assert_eq!(data.water_depth_meters.unwrap(), dec("13.7"));
+        assert_eq!(data.water_depth_fathoms.unwrap(), dec("7.5"));
     }
 
     #[test]

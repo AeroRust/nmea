@@ -7,29 +7,40 @@ use nom::{
     branch::alt,
     bytes::complete::{tag, take, take_until, take_while, take_while_m_n},
     character::complete::{char, digit1, one_of},
-    combinator::{all_consuming, eof, map, map_parser, map_res, opt, recognize},
+    combinator::{all_consuming, eof, map, map_res, opt, recognize},
     sequence::terminated,
 };
 
-#[cfg(not(feature = "std"))]
-#[allow(unused_imports)]
-use num_traits::float::FloatCore;
-
 use crate::Error;
-use crate::sentences::float::{float32, float64, parse_f64};
+use crate::decimal::{Decimal, SCALE, decimal, parse_decimal, parse_decimal_prefix};
+
+/// Parses a non-negative decimal field, rejecting an explicit minus sign even
+/// for `-0`, and reporting any trailing unconsumed suffix as an EOF error.
+/// Invalid field syntax reports a `Float` error at the unconsumed field.
+fn parse_nonnegative_decimal(input: &str) -> IResult<&str, Decimal> {
+    use nom::error::{Error, ErrorKind};
+    let err = |s, k| nom::Err::Error(Error::new(s, k));
+
+    let (rest, field) = take_until(",").parse(input)?;
+    let (value, suffix) = parse_decimal_prefix(field).ok_or(err(field, ErrorKind::Float))?;
+    if !suffix.is_empty() {
+        return Err(err(suffix, ErrorKind::Eof));
+    }
+    if field.starts_with('-') {
+        return Err(err(input, ErrorKind::MapRes));
+    }
+    Ok((rest, value))
+}
 
 pub fn parse_hms(i: &str) -> IResult<&str, NaiveTime> {
     map_res(
         (
             map_res(take(2usize), parse_num::<u32>),
             map_res(take(2usize), parse_num::<u32>),
-            map_parser(take_until(","), all_consuming(float64)),
+            parse_nonnegative_decimal,
         ),
         |(hour, minutes, sec)| -> core::result::Result<NaiveTime, &'static str> {
-            if !sec.is_finite() {
-                return Err("Invalid time: second is not finite");
-            }
-            if sec.is_sign_negative() {
+            if sec.is_negative() {
                 return Err("Invalid time: second is negative");
             }
             if hour >= 24 {
@@ -38,16 +49,15 @@ pub fn parse_hms(i: &str) -> IResult<&str, NaiveTime> {
             if minutes >= 60 {
                 return Err("Invalid time: min >= 60");
             }
-            if sec >= 60. {
+            if sec >= Decimal::from_scaled(60 * SCALE) {
                 return Err("Invalid time: sec >= 60");
             }
-            NaiveTime::from_hms_nano_opt(
-                hour,
-                minutes,
-                sec.trunc() as u32,
-                (sec.fract() * 1_000_000_000f64).round() as u32,
-            )
-            .ok_or("Invalid time")
+            // Decimal has nanosecond resolution, so the scaled mantissa is the
+            // number of nanoseconds within the second.
+            let seconds = sec.scaled() / SCALE;
+            let nanoseconds = sec.scaled() % SCALE;
+            NaiveTime::from_hms_nano_opt(hour, minutes, seconds as u32, nanoseconds as u32)
+                .ok_or("Invalid time")
         },
     )
     .parse(i)
@@ -66,7 +76,7 @@ pub fn parse_duration_hms(i: &str) -> IResult<&str, Duration> {
         (
             map_res(take(2usize), parse_num::<u8>),
             map_res(take(2usize), parse_num::<u8>),
-            map_parser(take_until(","), all_consuming(float32)),
+            parse_nonnegative_decimal,
         ),
         |(hours, minutes, seconds)| -> core::result::Result<Duration, &'static str> {
             if hours >= 24 {
@@ -75,30 +85,29 @@ pub fn parse_duration_hms(i: &str) -> IResult<&str, Duration> {
             if minutes >= 60 {
                 return Err("Invalid time: minutes >= 60");
             }
-            if !seconds.is_finite() {
-                return Err("Invalid time: seconds is not finite");
-            }
-            if seconds < 0.0 {
+            if seconds.is_negative() {
                 return Err("Invalid time: seconds is negative");
             }
-            if seconds >= 60. {
+            if seconds >= Decimal::from_scaled(60 * SCALE) {
                 return Err("Invalid time: seconds >= 60");
             }
 
             // We don't have to use checked operations as above checks limits number of milliseconds
             // to value within i64 bounds.
+            let whole_seconds = seconds.scaled() / SCALE;
+            let fractional_millis = (seconds.scaled() % SCALE + 500_000) / 1_000_000;
             Ok(Duration::milliseconds(
                 i64::from(hours) * i64::from(MILLISECS_PER_HOUR)
                     + i64::from(minutes) * i64::from(MILLISECS_PER_MINUTE)
-                    + (seconds.trunc() as i64) * i64::from(MILLISECS_PER_SECOND)
-                    + (seconds.fract() * 1_000f32).round() as i64,
+                    + whole_seconds * i64::from(MILLISECS_PER_SECOND)
+                    + fractional_millis,
             ))
         },
     )
     .parse(i)
 }
 
-pub fn do_parse_lat_lon(i: &str) -> IResult<&str, (f64, f64)> {
+pub fn do_parse_lat_lon(i: &str) -> IResult<&str, (Decimal, Decimal)> {
     let (i, lat) = parse_coordinate(i, CoordinateAxis::Latitude)?;
     let (i, _) = char(',').parse(i)?;
     let (i, lat_dir) = one_of("NS").parse(i)?;
@@ -122,7 +131,7 @@ enum CoordinateAxis {
     Longitude,
 }
 
-fn parse_coordinate(i: &str, axis: CoordinateAxis) -> IResult<&str, f64> {
+fn parse_coordinate(i: &str, axis: CoordinateAxis) -> IResult<&str, Decimal> {
     let (degree_digits, maximum_degrees) = match axis {
         CoordinateAxis::Latitude => (2, 90),
         CoordinateAxis::Longitude => (3, 180),
@@ -144,8 +153,15 @@ fn parse_coordinate(i: &str, axis: CoordinateAxis) -> IResult<&str, f64> {
             {
                 return Err("Invalid geographic coordinate");
             }
-            let minutes = parse_f64(minutes)?;
-            Ok(f64::from(degrees) + minutes / 60.0)
+
+            let minutes = parse_decimal(minutes)?;
+            // Convert degrees + minutes to degrees while keeping the nine
+            // fractional decimal digits of `Decimal`. The intermediate value is
+            // at most (180 * 60) * 10^9, which fits comfortably in i128.
+            let total_minutes =
+                i128::from(degrees) * 60 * i128::from(SCALE) + i128::from(minutes.scaled());
+            let degrees_scaled = (total_minutes + 30) / 60;
+            Ok(Decimal::from_scaled(degrees_scaled as i64))
         },
     )
     .parse(i)
@@ -158,8 +174,8 @@ fn parse_coordinate(i: &str, axis: CoordinateAxis) -> IResult<&str, f64> {
 /// E.g:<br>
 /// "14.2,E" => 14.2 <br>
 /// "14.2,W" => -14.2 <br>
-pub fn do_parse_magnetic_variation(i: &str) -> IResult<&str, f32> {
-    let (i, variation_deg) = float32(i)?;
+pub fn do_parse_magnetic_variation(i: &str) -> IResult<&str, Decimal> {
+    let (i, variation_deg) = decimal(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, direction) = one_of("EW").parse(i)?;
     let variation_deg = match direction {
@@ -170,11 +186,11 @@ pub fn do_parse_magnetic_variation(i: &str) -> IResult<&str, f32> {
     Ok((i, variation_deg))
 }
 
-pub(crate) fn parse_lat_lon(i: &str) -> IResult<&str, Option<(f64, f64)>> {
+pub(crate) fn parse_lat_lon(i: &str) -> IResult<&str, Option<(Decimal, Decimal)>> {
     alt((map(tag(",,,"), |_| None), map(do_parse_lat_lon, Some))).parse(i)
 }
 
-pub(crate) fn parse_magnetic_variation(i: &str) -> IResult<&str, Option<f32>> {
+pub(crate) fn parse_magnetic_variation(i: &str) -> IResult<&str, Option<Decimal>> {
     alt((
         map(tag(","), |_| None),
         map(do_parse_magnetic_variation, Some),
@@ -260,16 +276,15 @@ pub(crate) fn parse_until_end(input: &str) -> IResult<&str, &str> {
 
 #[cfg(test)]
 mod tests {
-
-    use approx::assert_relative_eq;
+    use crate::decimal::dec;
 
     use super::*;
 
     #[test]
     fn test_do_parse_lat_lon() {
         let (_, lat_lon) = do_parse_lat_lon("4807.038,N,01131.324,E").unwrap();
-        assert_relative_eq!(lat_lon.0, 48. + 7.038 / 60.);
-        assert_relative_eq!(lat_lon.1, 11. + 31.324 / 60.);
+        assert_eq!(lat_lon.0, dec("48.1173"));
+        assert_eq!(lat_lon.1, dec("11.522066667"));
     }
 
     #[test]
@@ -308,7 +323,7 @@ mod tests {
         // seconds >= 60 (no leap seconds)
         assert_eq!(parse_hms("125960,"), Err(map_res("125960,")));
         // negative seconds
-        assert_eq!(parse_hms("1256-0,"), Err(map_res("1256-0,")));
+        assert_eq!(parse_hms("1256-0,"), Err(map_res("-0,")));
         // non-numeric hour / minute
         assert!(parse_hms("ab5619,").is_err());
         assert!(parse_hms("12cd19,").is_err());
@@ -355,7 +370,7 @@ mod tests {
         // seconds >= 60
         assert_eq!(parse_duration_hms("125960,"), Err(map_res("125960,")));
         // negative seconds
-        assert_eq!(parse_duration_hms("1256-1,"), Err(map_res("1256-1,")));
+        assert_eq!(parse_duration_hms("1256-1,"), Err(map_res("-1,")));
         // non-finite or non-numeric seconds
         assert!(parse_duration_hms("1256inf,").is_err());
         assert!(parse_duration_hms("1256NaN,").is_err());
@@ -420,13 +435,13 @@ mod tests {
         // latitude exactly 90 is valid, but nothing beyond it
         assert_eq!(
             do_parse_lat_lon("9000.000,N,01131.324,E"),
-            Ok(("", (90.0, 11. + 31.324 / 60.)))
+            Ok(("", (dec("90"), dec("11.522066667"))))
         );
         assert!(do_parse_lat_lon("9000.001,N,01131.324,E").is_err());
         // longitude exactly 180 is valid, but nothing beyond it
         assert_eq!(
             do_parse_lat_lon("4807.038,N,18000.000,W"),
-            Ok(("", (48. + 7.038 / 60., -180.0)))
+            Ok(("", (dec("48.1173"), dec("-180"))))
         );
         assert!(do_parse_lat_lon("4807.038,N,18000.001,E").is_err());
         assert!(do_parse_lat_lon("4807.038,N,18100.000,E").is_err());
@@ -456,9 +471,9 @@ mod tests {
     #[test]
     fn test_parse_magnetic_variation() {
         let (_, res) = parse_magnetic_variation("12,E").unwrap();
-        assert_relative_eq!(res.unwrap(), 12.0);
+        assert_eq!(res.unwrap(), dec("12"));
         let (_, res) = parse_magnetic_variation("12,W").unwrap();
-        assert_relative_eq!(res.unwrap(), -12.0);
+        assert_eq!(res.unwrap(), dec("-12"));
 
         let (_, res) = parse_magnetic_variation(",").unwrap();
         assert!(res.is_none());
@@ -534,7 +549,7 @@ mod tests {
     fn test_parse_lat_lon() {
         assert_eq!(
             parse_lat_lon("4807.038,N,01131.324,E"),
-            Ok(("", Some((48. + 7.038 / 60., 11. + 31.324 / 60.))))
+            Ok(("", Some((dec("48.1173"), dec("11.522066667")))))
         );
         assert_eq!(parse_lat_lon(",,,,"), Ok((",", None)));
 
@@ -547,22 +562,22 @@ mod tests {
         let lat_lon = parse_lat_lon("1234.567,N,09846.543,W");
         assert_eq!(
             lat_lon,
-            Ok(("", Some((12. + 34.567 / 60., -(98. + 46.543 / 60.)))))
+            Ok(("", Some((dec("12.576116667"), dec("-98.775716667")))))
         );
 
         let lat_lon = parse_lat_lon("0000.000,S,00000.000,E");
-        assert_eq!(lat_lon, Ok(("", Some((-0.0, 0.0)))));
+        assert_eq!(lat_lon, Ok(("", Some((dec("0"), dec("0"))))));
 
         let lat_lon = parse_lat_lon("1234.567,S,09846.543,E");
         assert_eq!(
             lat_lon,
-            Ok(("", Some((-(12. + 34.567 / 60.), 98. + 46.543 / 60.))))
+            Ok(("", Some((dec("-12.576116667"), dec("98.775716667")))))
         );
 
         let lat_lon = parse_lat_lon("1234.567,S,09846.543,E");
         assert_eq!(
             lat_lon,
-            Ok(("", Some((-(12. + 34.567 / 60.), 98. + 46.543 / 60.))))
+            Ok(("", Some((dec("-12.576116667"), dec("98.775716667")))))
         );
 
         assert_eq!(
