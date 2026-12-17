@@ -1,4 +1,6 @@
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
+use jiff::ZonedDateTime;
+use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::{Offset, TimeZone};
 use nom::{
     IResult, Parser as _,
     bytes::complete::take,
@@ -31,8 +33,7 @@ use super::utils::{parse_num, parse_number_in_range};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ZdaData {
-    #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub utc_time: Option<NaiveTime>,
+    pub utc_time: Option<Time>,
     pub day: Option<u8>,
     pub month: Option<u8>,
     pub year: Option<u16>,
@@ -43,9 +44,14 @@ pub struct ZdaData {
 impl ZdaData {
     /// Get UTC date by `day`, `month` and `year` fields.
     /// Returns `None` if any field is `None`.
-    pub fn utc_date(&self) -> Option<NaiveDate> {
+    pub fn utc_date(&self) -> Option<Date> {
         if let Some(((day, month), year)) = self.day.zip(self.month).zip(self.year) {
-            NaiveDate::from_ymd_opt(year.into(), month.into(), day.into())
+            Date::new(
+                i16::try_from(year).ok()?,
+                i8::try_from(month).ok()?,
+                i8::try_from(day).ok()?,
+            )
+            .ok()
         } else {
             None
         }
@@ -53,32 +59,37 @@ impl ZdaData {
 
     /// Get UTC date time by `utc_time`, `day`, `month`, and `year` fields.
     /// Returns `None` if any field is `None`.
-    pub fn utc_date_time(&self) -> Option<NaiveDateTime> {
+    pub fn utc_date_time(&self) -> Option<DateTime> {
         self.utc_time.and_then(|utc_time| {
             self.utc_date()
-                .map(|utc_date| NaiveDateTime::new(utc_date, utc_time))
+                .map(|utc_date| DateTime::from_parts(utc_date, utc_time))
         })
     }
 
-    /// Get `chrono::FixedOffset` by `local_zone_hours` and `local_zone_minutes` fields.
+    /// Get `jiff::tz::Offset` by `local_zone_hours` and `local_zone_minutes` fields.
     /// Return `Some` if either `local_zone_hours` or `local_zone_minutes` is `Some`.
-    pub fn offset(&self) -> Option<FixedOffset> {
+    pub fn offset(&self) -> Option<Offset> {
         let hours = self.local_zone_hours.map(i32::from);
         let minutes = self.local_zone_minutes.map(i32::from);
         match (hours, minutes) {
-            (Some(h), Some(m)) => FixedOffset::east_opt(((h * 60) + m) * 60),
-            (Some(h), None) => FixedOffset::east_opt(h * 60 * 60),
-            (None, Some(m)) => FixedOffset::east_opt(m * 60),
+            (Some(h), Some(m)) => Offset::from_seconds(((h * 60) + m) * 60).ok(),
+            (Some(h), None) => Offset::from_seconds(h * 60 * 60).ok(),
+            (None, Some(m)) => Offset::from_seconds(m * 60).ok(),
             (None, None) => None,
         }
     }
 
-    /// Caluculate local datetime
-    /// Returns `None` if any field is `None`.
-    pub fn local_date_time(&self) -> Option<DateTime<FixedOffset>> {
+    /// Calculate the local datetime with its fixed UTC offset.
+    ///
+    /// Returns a fixed-offset [`ZonedDateTime`], retaining the local civil
+    /// date/time and the UTC offset without requiring a time zone database or
+    /// allocator. Returns `None` if any field is `None` or out of range.
+    pub fn local_date_time(&self) -> Option<ZonedDateTime> {
         self.utc_date_time()
             .zip(self.offset())
-            .and_then(|(date_time, offset)| date_time.and_local_timezone(offset).single())
+            .and_then(|(date_time, offset)| {
+                date_time.to_zoned_datetime(TimeZone::fixed(offset)).ok()
+            })
     }
 }
 
@@ -145,8 +156,6 @@ fn do_parse_zda(i: &str) -> IResult<&str, ZdaData> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-
     use super::*;
     use crate::parse_nmea_sentence;
 
@@ -164,7 +173,7 @@ mod tests {
             "$GPZDA,160012.71,11,03,2004,-1,00*7D",
             0x7d,
             ZdaData {
-                utc_time: Some(NaiveTime::from_hms_milli_opt(16, 00, 12, 710).unwrap()),
+                utc_time: Some(Time::new(16, 0, 12, 710_000_000).unwrap()),
                 day: Some(11),
                 month: Some(3),
                 year: Some(2004),
@@ -236,33 +245,17 @@ mod tests {
         assert_eq!(s.checksum, s.calc_checksum());
         assert_eq!(s.checksum, 0x7d);
         let zda_data = parse_zda(s).unwrap();
-        assert_eq!(
-            zda_data.utc_date(),
-            Some(NaiveDate::from_ymd_opt(2004, 3, 11).unwrap())
+        let expected_datetime = DateTime::from_parts(
+            Date::new(2004, 3, 11).unwrap(),
+            Time::new(16, 0, 12, 710_000_000).unwrap(),
         );
-        assert_eq!(
-            zda_data.utc_date_time(),
-            Some(NaiveDateTime::new(
-                NaiveDate::from_ymd_opt(2004, 3, 11).unwrap(),
-                NaiveTime::from_hms_milli_opt(16, 00, 12, 710).unwrap()
-            ))
-        );
-        assert_eq!(
-            zda_data.offset(),
-            Some(FixedOffset::east_opt(-60 * 60).unwrap())
-        );
-        assert_eq!(
-            zda_data.local_date_time(),
-            Some(
-                FixedOffset::east_opt(-60 * 60)
-                    .unwrap()
-                    .from_local_datetime(&NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(2004, 3, 11).unwrap(),
-                        NaiveTime::from_hms_milli_opt(16, 00, 12, 710).unwrap()
-                    ))
-                    .unwrap()
-            )
-        );
+        let expected_offset = Offset::from_seconds(-60 * 60).unwrap();
+        assert_eq!(zda_data.utc_date(), Some(Date::new(2004, 3, 11).unwrap()));
+        assert_eq!(zda_data.utc_date_time(), Some(expected_datetime));
+        assert_eq!(zda_data.offset(), Some(expected_offset));
+        let local_datetime = zda_data.local_date_time().unwrap();
+        assert_eq!(local_datetime.datetime(), expected_datetime);
+        assert_eq!(local_datetime.offset(), expected_offset);
 
         assert_eq!(
             ZdaData {
@@ -299,7 +292,7 @@ mod tests {
                 local_zone_minutes: None,
             }
             .offset(),
-            Some(FixedOffset::east_opt(9 * 60 * 60).unwrap()),
+            Some(Offset::from_seconds(9 * 60 * 60).unwrap()),
         );
         assert_eq!(
             ZdaData {
@@ -311,7 +304,7 @@ mod tests {
                 local_zone_minutes: Some(20),
             }
             .offset(),
-            Some(FixedOffset::east_opt(20 * 60).unwrap()),
+            Some(Offset::from_seconds(20 * 60).unwrap()),
         );
         assert_eq!(
             ZdaData {
@@ -323,7 +316,7 @@ mod tests {
                 local_zone_minutes: Some(20),
             }
             .offset(),
-            Some(FixedOffset::east_opt((9 * 60 + 20) * 60).unwrap()),
+            Some(Offset::from_seconds((9 * 60 + 20) * 60).unwrap()),
         );
     }
 }
