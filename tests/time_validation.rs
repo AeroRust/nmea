@@ -1,4 +1,5 @@
-use chrono::{Duration, NaiveTime};
+use jiff::SignedDuration;
+use jiff::civil::Time;
 use nmea::sentences::utils;
 use nom::error::{Error, ErrorKind};
 use quickcheck::QuickCheck;
@@ -43,16 +44,13 @@ fn trailing_seconds_content_returns_the_exact_unconsumed_suffix() {
 fn valid_time_rounding_and_duration_millisecond_precision_are_unchanged() {
     assert_eq!(
         utils::parse_hms("125619.1234567899,tail"),
-        Ok((
-            ",tail",
-            NaiveTime::from_hms_nano_opt(12, 56, 19, 123_456_790).unwrap()
-        ))
+        Ok((",tail", Time::new(12, 56, 19, 123_456_790).unwrap()))
     );
     assert_eq!(
         utils::parse_duration_hms("125619.1234567899,tail"),
         Ok((
             ",tail",
-            Duration::milliseconds((12 * 3_600 + 56 * 60 + 19) * 1_000 + 123)
+            SignedDuration::from_millis((12 * 3_600 + 56 * 60 + 19) * 1_000 + 123)
         ))
     );
 }
@@ -60,8 +58,12 @@ fn valid_time_rounding_and_duration_millisecond_precision_are_unchanged() {
 #[test]
 fn generated_times_preserve_exact_quarter_seconds() {
     fn property(hours: u8, minutes: u8, seconds: u8, quarter: u8) -> bool {
-        let (hours, minutes, seconds, quarter) =
-            (hours % 24, minutes % 60, seconds % 60, quarter % 4);
+        let (hours, minutes, seconds, quarter) = (
+            i8::try_from(hours % 24).unwrap(),
+            i8::try_from(minutes % 60).unwrap(),
+            i8::try_from(seconds % 60).unwrap(),
+            i8::try_from(quarter % 4).unwrap(),
+        );
         let input = format!(
             "{hours:02}{minutes:02}{seconds:02}.{:02},tail",
             quarter * 25
@@ -70,13 +72,7 @@ fn generated_times_preserve_exact_quarter_seconds() {
             utils::parse_hms(&input),
             Ok((
                 ",tail",
-                NaiveTime::from_hms_nano_opt(
-                    u32::from(hours),
-                    u32::from(minutes),
-                    u32::from(seconds),
-                    u32::from(quarter) * 250_000_000
-                )
-                .unwrap()
+                Time::new(hours, minutes, seconds, i32::from(quarter) * 250_000_000).unwrap()
             ))
         );
         let millis = (i64::from(hours) * 3_600 + i64::from(minutes) * 60 + i64::from(seconds))
@@ -84,7 +80,7 @@ fn generated_times_preserve_exact_quarter_seconds() {
             + i64::from(quarter) * 250;
         assert_eq!(
             utils::parse_duration_hms(&input),
-            Ok((",tail", Duration::milliseconds(millis)))
+            Ok((",tail", SignedDuration::from_millis(millis)))
         );
         true
     }

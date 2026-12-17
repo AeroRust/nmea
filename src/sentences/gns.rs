@@ -1,4 +1,4 @@
-use chrono::NaiveTime;
+use jiff::civil::Time;
 use nom::{
     IResult, Parser as _,
     bytes::complete::{take_until, take_while},
@@ -27,8 +27,7 @@ use crate::{Error, SentenceType, parse::NmeaSentence};
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq)]
 pub struct GnsData {
-    #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
     pub faa_modes: FaaModes,
@@ -158,7 +157,7 @@ mod tests {
         let gns_data = parse_gns(s).unwrap();
         assert_eq!(
             gns_data.fix_time,
-            Some(NaiveTime::from_hms_milli_opt(22, 47, 49, 0).expect("invalid time"))
+            Some(Time::new(22, 47, 49, 0).expect("invalid time"))
         );
         assert_relative_eq!(33.0 + 33.4268304 / 60., gns_data.lat.unwrap());
         assert_relative_eq!(-(111.0 + 53.3538273 / 60.), gns_data.lon.unwrap());

@@ -1,9 +1,7 @@
 use arrayvec::ArrayString;
-use chrono::{Duration, NaiveTime};
+use jiff::SignedDuration;
+use jiff::civil::Time;
 use nom::{Parser as _, bytes::complete::is_not, character::complete::char, combinator::opt};
-
-#[cfg(feature = "serde")]
-use serde_with::As;
 
 use crate::{
     Error, SentenceType,
@@ -28,14 +26,12 @@ use super::utils::array_string;
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, PartialEq, Eq)]
 pub struct ZtgData {
-    #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     #[cfg_attr(
         feature = "serde",
-        serde(with = "As::<Option<serde_with::DurationSecondsWithFrac<f64>>>")
+        serde(with = "crate::sentences::utils::serde_duration")
     )]
-    #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_duration: Option<Duration>,
+    pub fix_duration: Option<SignedDuration>,
     #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
     pub waypoint_id: Option<ArrayString<TEXT_PARAMETER_MAX_LEN>>,
 }
@@ -91,13 +87,8 @@ mod tests {
     fn test_parse_ztg() {
         assert_eq!(
             ZtgData {
-                fix_duration: Some(
-                    Duration::hours(4)
-                        + Duration::minutes(23)
-                        + Duration::seconds(59)
-                        + Duration::milliseconds(170)
-                ),
-                fix_time: NaiveTime::from_hms_milli_opt(14, 58, 32, 120),
+                fix_duration: Some(SignedDuration::from_millis(15_839_170)),
+                fix_time: Time::new(14, 58, 32, 120_000_000).ok(),
                 waypoint_id: Some(ArrayString::from("WPT").unwrap()),
             },
             run_parse_ztg("$GPZTG,145832.12,042359.17,WPT*24").unwrap()
@@ -112,12 +103,7 @@ mod tests {
         );
         assert_eq!(
             ZtgData {
-                fix_duration: Some(
-                    Duration::hours(4)
-                        + Duration::minutes(23)
-                        + Duration::seconds(59)
-                        + Duration::milliseconds(170)
-                ),
+                fix_duration: Some(SignedDuration::from_millis(15_839_170)),
                 fix_time: None,
                 waypoint_id: None,
             },
