@@ -1,4 +1,4 @@
-use chrono::NaiveTime;
+use jiff::civil::Time;
 use nom::{
     IResult, Parser as _,
     character::complete::{anychar, char, one_of},
@@ -35,8 +35,7 @@ use crate::{
 pub struct GllData {
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
-    #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub fix_time: Option<NaiveTime>,
+    pub fix_time: Option<Time>,
     pub valid: bool,
     pub faa_mode: Option<FaaMode>,
 }
@@ -121,14 +120,14 @@ mod tests {
         assert_relative_eq!(gll_data.longitude.unwrap(), -(114.0 + (2.3279144 / 60.0)));
         assert_eq!(
             gll_data.fix_time,
-            Some(NaiveTime::from_hms_milli_opt(20, 54, 12, 0).expect("invalid time"))
+            Some(Time::new(20, 54, 12, 0).expect("invalid time"))
         );
         assert_eq!(gll_data.faa_mode, Some(FaaMode::Autonomous));
 
         let s = parse("$GNGLL,,,,,181604.00,V,N*5E", 0x5e);
         let gll_data = parse_gll(s).unwrap();
         assert_eq!(
-            Some(NaiveTime::from_hms_milli_opt(18, 16, 4, 0).expect("invalid time")),
+            Some(Time::new(18, 16, 4, 0).expect("invalid time")),
             gll_data.fix_time
         );
         assert!(!gll_data.valid);
@@ -148,7 +147,7 @@ mod tests {
         assert_relative_eq!(gll_data.longitude.unwrap(), -(123.0 + (11.12 / 60.0)));
         assert_eq!(
             gll_data.fix_time,
-            Some(NaiveTime::from_hms_milli_opt(22, 54, 44, 0).expect("invalid time"))
+            Some(Time::new(22, 54, 44, 0).expect("invalid time"))
         );
         assert!(gll_data.valid);
         assert_eq!(gll_data.faa_mode, None);

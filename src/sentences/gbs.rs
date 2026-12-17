@@ -1,4 +1,4 @@
-use chrono::NaiveTime;
+use jiff::civil::Time;
 use nom::{IResult, Parser as _, character::complete::char, combinator::opt};
 
 use crate::{
@@ -20,8 +20,7 @@ use crate::{
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GbsData {
-    #[cfg_attr(feature = "defmt", defmt(Debug2Format))]
-    pub time: Option<NaiveTime>,
+    pub time: Option<Time>,
     pub lat_error: Option<f64>,
     pub lon_error: Option<f64>,
     pub alt_error: Option<f32>,
@@ -114,7 +113,7 @@ mod tests {
     fn test_parse_gbs_error_estimates_in_meters() {
         assert_eq!(
             GbsData {
-                time: NaiveTime::from_hms_opt(23, 54, 58),
+                time: Time::new(23, 54, 58, 0).ok(),
                 lat_error: Some(1.4),
                 lon_error: Some(1.3),
                 alt_error: Some(3.1),
@@ -131,7 +130,7 @@ mod tests {
     fn test_parse_gbs_empty_fields() {
         assert_eq!(
             GbsData {
-                time: NaiveTime::from_hms_opt(18, 16, 4),
+                time: Time::new(18, 16, 4, 0).ok(),
                 lat_error: None,
                 lon_error: None,
                 alt_error: None,
