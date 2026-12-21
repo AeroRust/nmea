@@ -33,6 +33,7 @@ Supported sentences (alphabetically ordered):
 - `MWV` - Wind Speed and Angle (feature: `other`)
 - `RMC` - * Recommended Minimum Navigation Information (feature: `GNSS`)
 - `RMZ` - PGRMZ - Garmin Altitude (feature: `vendor-specific`)
+- `STM` - PSTMPV - STMicroelectronics extensions (feature: `vendor-specific`)
 - `TTM` - Tracked target message (feature: `radar`)
 - `TXT` - * Text message (feature: `other`)
 - `VHW` - Water speed and heading (feature: `water`)
