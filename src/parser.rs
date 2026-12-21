@@ -493,6 +493,7 @@ impl<'a> Nmea {
             | ParseResult::ALM(_)
             | ParseResult::HDT(_)
             | ParseResult::PGRMZ(_)
+            | ParseResult::PSTMPV(_)
             | ParseResult::MTW(_)
             | ParseResult::MWV(_)
             | ParseResult::MDA(_)
@@ -892,6 +893,7 @@ define_sentence_type_enum! {
     ///
     /// ### Vendor extensions
     ///
+    /// - [`SentenceType::PV`]
     /// - [`SentenceType::RMZ`]
     #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -1158,6 +1160,12 @@ define_sentence_type_enum! {
         ///
         /// Type: `General`
         OSD,
+        /// PSTMPV - STMicroelectronics Position, Velocity and Covariance
+        ///
+        /// <https://www.st.com/resource/en/user_manual/dm00567189.pdf>
+        ///
+        /// Type: `Vendor extensions`
+        PV,
         /// R00 - Waypoints in active route
         ///
         /// <https://gpsd.gitlab.io/gpsd/NMEA.html#_r00_waypoints_in_active_route>

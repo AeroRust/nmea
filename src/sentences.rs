@@ -23,6 +23,7 @@ pub mod mtw;
 pub mod mwv;
 pub mod rmc;
 pub mod rmz;
+pub mod stm;
 pub mod ttm;
 pub mod txt;
 pub mod utils;
@@ -64,6 +65,7 @@ pub use {
     mwv::{MwvData, parse_mwv},
     rmc::{RmcData, parse_rmc},
     rmz::{PgrmzData, parse_pgrmz},
+    stm::{PstmPvData, parse_pstm_pv},
     ttm::{
         TtmAngle, TtmData, TtmDistanceUnit, TtmReference, TtmStatus, TtmTypeOfAcquisition,
         parse_ttm,

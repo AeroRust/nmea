@@ -88,7 +88,7 @@ radar = ["TTM"]
 ## Water
 water = ["DBK", "DBS", "DPT", "MTW", "VHW"]
 ## Vendor-specific messages
-vendor-specific = ["RMZ"]
+vendor-specific = ["RMZ", "STM"]
 ## Other
 other = ["HDT", "MDA", "MWV", "TXT", "ZDA"]
 
@@ -181,6 +181,10 @@ RMC = []
 ## PGRMZ - Garmin Altitude (Vendor specific)
 ## (feature: `vendor-specific`)
 RMZ = []
+
+## PSTMPV - STMicroelectronics Teseo (Vendor specific)
+## (feature: `vendor-specific`)
+STM = []
 
 ## Tracked target message
 ## (feature: `radar`)

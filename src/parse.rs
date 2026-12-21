@@ -30,7 +30,11 @@ use crate::{Error, SentenceType, sentences::*};
 /// > The Trimble BX-960 receiver emits a 91-character GGA message.
 /// > The current hog champion is the Skytraq S2525F8 which emits
 /// > a 100-character PSTI message.
-pub const SENTENCE_MAX_LEN: usize = 102;
+///
+/// The limit is above the 102 characters of `gpsd` to fit the STMicroelectronics
+/// `$PSTMPV` sentence: its example in UM2523 is 123 characters long, and it
+/// reaches about 170 characters with every field at its full width.
+pub const SENTENCE_MAX_LEN: usize = 170;
 
 /// Maximum length of a single waypoint id data in sentence
 pub const TEXT_PARAMETER_MAX_LEN: usize = 64;
@@ -71,14 +75,15 @@ fn parse_checksum(i: &str) -> IResult<&str, u8> {
 }
 
 fn parse_sentence_type(i: &str) -> IResult<&str, SentenceType> {
-    map_res(take(3usize), |sentence_type: &str| {
+    map_res(take_until(","), |sentence_type: &str| {
         SentenceType::try_from(sentence_type).map_err(|_| "Unknown sentence type")
     })
     .parse(i)
 }
 
 fn do_parse_nmea_sentence(i: &str) -> IResult<&str, NmeaSentence<'_>> {
-    let (i, talker_id) = preceded(char('$'), take(2usize)).parse(i)?;
+    // `PSTM` is the proprietary talker ID of STMicroelectronics
+    let (i, talker_id) = preceded(char('$'), alt((tag("PSTM"), take(2usize)))).parse(i)?;
     let (i, message_id) = parse_sentence_type(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, data) = take_until("*").parse(i)?;
@@ -143,6 +148,7 @@ pub enum ParseResult {
     ZFO(ZfoData),
     ZTG(ZtgData),
     PGRMZ(PgrmzData),
+    PSTMPV(PstmPvData),
     /// A message that is not supported by the crate and cannot be parsed.
     Unsupported(SentenceType),
 }
@@ -178,6 +184,7 @@ impl From<&ParseResult> for SentenceType {
             ParseResult::ZFO(_) => SentenceType::ZFO,
             ParseResult::ZTG(_) => SentenceType::ZTG,
             ParseResult::PGRMZ(_) => SentenceType::RMZ,
+            ParseResult::PSTMPV(_) => SentenceType::PV,
             ParseResult::ZDA(_) => SentenceType::ZDA,
             ParseResult::DPT(_) => SentenceType::DPT,
             ParseResult::Unsupported(sentence_type) => *sentence_type,
@@ -372,6 +379,15 @@ pub fn parse_str(sentence_input: &str) -> Result<ParseResult, Error<'_>> {
                 cfg_if! {
                     if #[cfg(feature = "MWV")] {
                         parse_mwv(nmea_sentence).map(ParseResult::MWV)
+                    } else {
+                        return Err(Error::DisabledSentence);
+                    }
+                }
+            }
+            SentenceType::PV => {
+                cfg_if! {
+                    if #[cfg(feature = "STM")] {
+                        parse_pstm_pv(nmea_sentence).map(ParseResult::PSTMPV)
                     } else {
                         return Err(Error::DisabledSentence);
                     }
