@@ -2,13 +2,22 @@ use nom::{IResult, Parser as _, character::complete::anychar, combinator::opt};
 
 use super::{FixType, nom_parse_failure};
 
-/// for now let's handle only two GPS and GLONASS
+/// Number of mode indicators stored in addition to GPS and GLONASS.
+///
+/// NMEA 4.11 defines four more (Galileo, BDS, QZSS and NavIC), the rest is
+/// reserved for future constellations.
+const MAX_OTHER_SYS_STATES: usize = 6;
+
+/// FAA modes of a multi GNSS sentence, one per constellation:
+/// GPS, GLONASS, Galileo, BDS, QZSS, NavIC (IRNSS)
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FaaModes {
     sys_state0: FaaMode,
     sys_state1: Option<FaaMode>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    other_sys_states: [Option<FaaMode>; MAX_OTHER_SYS_STATES],
 }
 
 impl From<FaaModes> for FixType {
@@ -17,12 +26,12 @@ impl From<FaaModes> for FixType {
         if fix_type.is_valid() {
             return fix_type;
         }
-        if let Some(fix_type2) = modes.sys_state1.map(FixType::from)
-            && fix_type2.is_valid()
-        {
-            return fix_type2;
-        }
-        fix_type
+        core::iter::once(modes.sys_state1)
+            .chain(modes.other_sys_states)
+            .flatten()
+            .map(FixType::from)
+            .find(|fix_type| fix_type.is_valid())
+            .unwrap_or(fix_type)
     }
 }
 
@@ -80,21 +89,23 @@ pub(crate) fn parse_faa_modes(i: &str) -> IResult<&str, FaaModes> {
     let mut ret = FaaModes {
         sys_state0: parse_faa_mode(sym).ok_or_else(|| nom_parse_failure(i))?,
         sys_state1: None,
+        other_sys_states: [None; MAX_OTHER_SYS_STATES],
     };
 
-    let (rest2, sym) = opt(anychar).parse(rest)?;
+    let mut i = rest;
+    for sys_state in core::iter::once(&mut ret.sys_state1).chain(&mut ret.other_sys_states) {
+        let (rest, sym) = opt(anychar).parse(i)?;
+        let Some(sym) = sym else {
+            return Ok((rest, ret));
+        };
+        *sys_state = Some(parse_faa_mode(sym).ok_or_else(|| nom_parse_failure(i))?);
+        i = rest;
+    }
 
-    match sym {
-        Some(sym) => {
-            ret.sys_state1 = Some(parse_faa_mode(sym).ok_or_else(|| nom_parse_failure(rest))?);
-        }
-        None => return Ok((rest, ret)),
-    };
-
-    if rest2.is_empty() {
-        Ok((rest2, ret))
+    if i.is_empty() {
+        Ok((i, ret))
     } else {
-        Err(nom_parse_failure(rest2))
+        Err(nom_parse_failure(i))
     }
 }
 
@@ -132,6 +143,7 @@ mod test {
                 FaaModes {
                     sys_state0: FaaMode::Autonomous,
                     sys_state1: None,
+                    other_sys_states: [None; MAX_OTHER_SYS_STATES],
                 }
             ),
             parse_faa_modes("A").unwrap()
@@ -143,9 +155,44 @@ mod test {
                 FaaModes {
                     sys_state0: FaaMode::DataNotValid,
                     sys_state1: Some(FaaMode::Autonomous),
+                    other_sys_states: [None; MAX_OTHER_SYS_STATES],
                 }
             ),
             parse_faa_modes("NA").unwrap()
         );
+        assert_eq!(
+            (
+                "",
+                FaaModes {
+                    sys_state0: FaaMode::FixedRtk,
+                    sys_state1: Some(FaaMode::FloatRtk),
+                    other_sys_states: [
+                        Some(FaaMode::DataNotValid),
+                        Some(FaaMode::Autonomous),
+                        None,
+                        None,
+                        None,
+                        None,
+                    ],
+                }
+            ),
+            parse_faa_modes("RFNA").unwrap()
+        );
+        assert!(parse_faa_modes("NNNNNNNN").is_ok());
+        assert!(parse_faa_modes("NNNNNNNNN").is_err(), "Too many modes");
+        assert!(parse_faa_modes("NNX").is_err(), "Unknown mode");
+    }
+
+    #[test]
+    fn test_fix_type_from_any_constellation() {
+        for (modes, expected) in [
+            ("NNNNNN", FixType::Invalid),
+            ("AANN", FixType::Gps),
+            ("NNRN", FixType::Rtk),
+            ("NNNNND", FixType::DGps),
+        ] {
+            let (_, faa_modes) = parse_faa_modes(modes).unwrap();
+            assert_eq!(expected, FixType::from(faa_modes), "{modes}");
+        }
     }
 }

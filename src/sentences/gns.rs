@@ -147,7 +147,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     use super::*;
-    use crate::parse::parse_nmea_sentence;
+    use crate::{parse::parse_nmea_sentence, sentences::FixType};
 
     #[test]
     fn test_parse_gns() {
@@ -166,5 +166,19 @@ mod tests {
         assert_relative_eq!(406.110, gns_data.alt.unwrap());
         assert_relative_eq!(-26.294, gns_data.geoid_separation.unwrap());
         assert_eq!(Some(NavigationStatus::Safe), gns_data.nav_status);
+    }
+
+    #[test]
+    fn test_parse_gns_with_more_than_two_mode_indicators() {
+        // u-blox SAM-M10Q without a fix
+        let s = parse_nmea_sentence("$GNGNS,,,,,,NNNNNN,00,99.99,,,,,V*07").unwrap();
+        assert_eq!(s.checksum, s.calc_checksum());
+        let gns_data = parse_gns(s).unwrap();
+        assert_eq!(FixType::Invalid, gns_data.faa_modes.into());
+        assert_eq!(0, gns_data.nsattelites);
+        assert_eq!(
+            Some(NavigationStatus::NotValidForNavigation),
+            gns_data.nav_status
+        );
     }
 }
