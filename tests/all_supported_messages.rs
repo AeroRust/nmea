@@ -15,6 +15,8 @@ fn test_all_supported_messages() {
         (SentenceType::BWC, "$GPBWC,220516,5130.02,N,00046.34,W,213.8,T,218.0,M,0004.6,N,EGLM*21"),
         // BWW
         (SentenceType::BWW, "$GPBWW,213.8,T,218.0,M,TOWPT,FROMWPT*42"),
+        // DTM
+        (SentenceType::DTM, "$GNDTM,999,A,0.25,S,1.5,W,-7.5,W84*41"),
         // GBS
         (SentenceType::GBS, "$GPGBS,235458.00,1.4,1.3,3.1,03,,-21.4,3.8*5B"),
         // GGA
@@ -101,4 +103,19 @@ fn test_all_supported_messages() {
         assert!(errors.contains(&Error::Unsupported(SentenceType::BWC)));
         assert!(errors.contains(&Error::Unsupported(SentenceType::AAM)));
     }
+}
+
+#[test]
+fn datum_reference_does_not_move_the_fix() {
+    let mut nmea = Nmea::default();
+    nmea.parse("$GPGGA,092750.000,5321.6802,N,00630.3372,W,1,8,1.03,61.7,M,55.2,M,,*76")
+        .unwrap();
+    let position = (nmea.latitude, nmea.longitude, nmea.altitude);
+    let dtm = "$GNDTM,999,A,0.25,S,1.5,W,-7.5,W84*41";
+    assert_eq!(nmea.parse(dtm), Err(Error::Unsupported(SentenceType::DTM)));
+    assert_eq!(
+        nmea.parse_for_fix(dtm),
+        Ok(nmea::sentences::FixType::Invalid)
+    );
+    assert_eq!((nmea.latitude, nmea.longitude, nmea.altitude), position);
 }

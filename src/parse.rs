@@ -145,6 +145,7 @@ pub enum ParseResult {
     PGRMZ(PgrmzData),
     /// A message that is not supported by the crate and cannot be parsed.
     Unsupported(SentenceType),
+    DTM(DtmData),
 }
 
 impl From<&ParseResult> for SentenceType {
@@ -180,6 +181,7 @@ impl From<&ParseResult> for SentenceType {
             ParseResult::PGRMZ(_) => SentenceType::RMZ,
             ParseResult::ZDA(_) => SentenceType::ZDA,
             ParseResult::DPT(_) => SentenceType::DPT,
+            ParseResult::DTM(_) => SentenceType::DTM,
             ParseResult::Unsupported(sentence_type) => *sentence_type,
         }
     }
@@ -471,6 +473,15 @@ pub fn parse_str(sentence_input: &str) -> Result<ParseResult, Error<'_>> {
                 cfg_if! {
                     if #[cfg(feature = "DPT")] {
                         parse_dpt(nmea_sentence).map(ParseResult::DPT)
+                    } else {
+                        return Err(Error::DisabledSentence);
+                    }
+                }
+            }
+            SentenceType::DTM => {
+                cfg_if! {
+                    if #[cfg(feature = "DTM")] {
+                        parse_dtm(nmea_sentence).map(ParseResult::DTM)
                     } else {
                         return Err(Error::DisabledSentence);
                     }

@@ -9,6 +9,7 @@ pub mod bww;
 pub mod dbk;
 pub mod dbs;
 pub mod dpt;
+pub mod dtm;
 pub(crate) mod float;
 pub mod gbs;
 pub mod gga;
@@ -48,6 +49,7 @@ pub use {
     dbk::{DbkData, parse_dbk},
     dbs::{DbsData, parse_dbs},
     dpt::{DptData, parse_dpt},
+    dtm::{DtmData, parse_dtm},
     faa_mode::{FaaMode, FaaModes},
     fix_type::FixType,
     gbs::{GbsData, parse_gbs},

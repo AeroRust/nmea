@@ -20,6 +20,7 @@ Supported sentences (alphabetically ordered):
 - `DBK` - Depth Below Keel (feature: `water`)
 - `DBS` - Depth Below Surface (feature: `water`)
 - `DPT` - Depth of Water (feature: `water`)
+- `DTM` - Datum Reference (feature: `GNSS`)
 - `GBS` - GPS Satellite Fault Detection (feature: `GNSS`)
 - `GGA` - * Global Positioning System Fix Data (feature: `GNSS`)
 - `GLL` - * Geographic Position - Latitude/Longitude (feature: `GNSS`)
