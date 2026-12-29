@@ -486,6 +486,7 @@ impl<'a> Nmea {
             | ParseResult::DBK(_)
             | ParseResult::DBS(_)
             | ParseResult::DPT(_)
+            | ParseResult::DTM(_)
             | ParseResult::GBS(_)
             | ParseResult::GST(_)
             | ParseResult::AAM(_)
