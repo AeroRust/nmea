@@ -37,6 +37,7 @@ fn do_parse_vtg(i: &str) -> IResult<&str, VtgData> {
     let (i, knots_ground_speed) = opt(crate::sentences::float::float32).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('N')).parse(i)?;
+    let (i, _) = char(',').parse(i)?;
     let (i, kph_ground_speed) = opt(crate::sentences::float::float32).parse(i)?;
     let (i, _) = char(',').parse(i)?;
     let (i, _) = opt(char('K')).parse(i)?;
@@ -132,5 +133,17 @@ mod tests {
             },
             run_parse_vtg("$GPVTG,054.7,T,034.4,M,005.5,N,010.2,K*48").unwrap()
         );
+    }
+
+    #[test]
+    fn test_parse_vtg_speed_in_kph_only() {
+        let data = parse_vtg(NmeaSentence {
+            talker_id: "GP",
+            message_id: SentenceType::VTG,
+            data: "054.7,T,,M,,N,018.52,K",
+            checksum: 0,
+        })
+        .unwrap();
+        assert_eq!(Some(18.52 / 1.852), data.speed_over_ground);
     }
 }
